@@ -8,6 +8,7 @@ public sealed class CabinMesh
     readonly Material mat;
     readonly List<Vector3> v=new List<Vector3>(), n=new List<Vector3>();
     readonly List<Color32> colors=new List<Color32>();
+    readonly List<Vector2> uv=new List<Vector2>();
     readonly List<int> idx=new List<int>();
     readonly Dictionary<string,Color32> palette=new Dictionary<string,Color32>();
     public CabinMesh(Shader shader){mat=new Material(shader);}
@@ -95,16 +96,90 @@ public sealed class CabinMesh
     {
         Box(c,(x+x2)/2,(y+y2)/2,z,Vector2.Distance(new Vector2(x,y),new Vector2(x2,y2))+.0005f,size,size,0,Mathf.Atan2(y2-y,x2-x)*Mathf.Rad2Deg);
     }
-    public Transform Group(Transform parent,string name)
+    // Pleated, tapered lampshade with an inset top.
+    public void Shade(float x,float y,float z)
+    {
+        for(int j=0;j<2;j++)
+        for(int i=0;i<=40;i++)
+        {
+            float a=i*Mathf.PI/20;
+            var radial=new Vector3(Mathf.Cos(a),0,-Mathf.Sin(a));
+            var dir=Quaternion.Euler(0,i%2==0?-16:16,0)*radial;
+            float r=(j==0?.127f:.077f)+(i%2==0?.007f:0);
+            int k=v.Count;
+            Add(new Vector3(x,y+.163f*j,z)+radial*r,(dir+.29f*Vector3.up).normalized,
+                ColorOf(i%2==0?"FFE8A3":"F8B05B"));
+            if(i>0&&j>0)Quad(k-42,k-41,k-1,k);
+        }
+        Ball("DF814A",x,y,z,.273f,.021f,.273f);
+        Ball("FFF7CB",x,y+.163f,z,.172f,.018f,.172f);
+        Ball("FCBE61",x,y+.18f,z,.045f,.041f,.045f);
+    }
+    // Filled five-point stars, with rounded buttons at the tips.
+    public void Pendant(string c,float x,float y,float z,float r,float tilt=0)
+    {
+        int center=v.Count;
+        var tint=ColorOf(c);
+        Add(new Vector3(x,y,z-.23f*r),Vector3.back,tint);
+        for(int i=0;i<=10;i++)
+        {
+            float a=(tilt+i*36)*Mathf.Deg2Rad;
+            var spoke=new Vector3(Mathf.Sin(a),Mathf.Cos(a),0);
+            Add(new Vector3(x,y,z)+spoke*r*(i%2==0?1:.54f),(Vector3.back+.46f*spoke).normalized,tint);
+            if(i==0)continue;
+            idx.Add(center);idx.Add(center+i);idx.Add(center+i+1);
+        }
+    }
+    // A printed surface gets its own UVs. Grid order runs left to right, top to bottom.
+    public Transform Print(Transform parent,string name,string art,int cols,int rows,
+        System.Func<float,float,Vector3> point,bool luminous=false)
+    {
+        for(int j=0;j<=rows;j++)
+        for(int i=0;i<=cols;i++)
+        {
+            float x=(float)i/cols,y=(float)j/rows;
+            Vector3 dx=point(x+.001f,y)-point(x-.001f,y);
+            Vector3 dy=point(x,y+.001f)-point(x,y-.001f);
+            int k=v.Count;
+            Add(point(x,y),Vector3.Cross(dx.normalized,dy.normalized).normalized,ColorOf("~FFFFFF"));
+            uv.Add(new Vector2(x,1-y));
+            if(i>0&&j>0)Quad(k-cols-2,k-cols-1,k-1,k);
+        }
+        return Printed(parent,name,art,luminous);
+    }
+    public Transform Disk(Transform parent,string name,string art,Vector3 center,float rx,float ry,bool upright)
+    {
+        for(int i=-1;i<=96;i++)
+        {
+            float a=i*Mathf.PI/48;
+            float x=i<0?0:Mathf.Cos(a),y=i<0?0:Mathf.Sin(a);
+            Vector3 up=upright?Vector3.up:Vector3.forward;
+            Add(center+Vector3.right*(rx*x)+up*(ry*y),upright?Vector3.back:Vector3.up,ColorOf("~FFFFFF"));
+            uv.Add(new Vector2(.5f+.5f*x,.5f+.5f*y));
+            if(i>0){idx.Add(0);idx.Add(i+1);idx.Add(i);}
+        }
+        return Printed(parent,name,art,upright);
+    }
+    Transform Printed(Transform parent,string name,string art,bool luminous)
+    {
+        Material printed=new Material(mat);
+        var map=Resources.Load<Texture2D>("Harbor/"+art);
+        map.wrapMode=TextureWrapMode.Clamp;
+        printed.SetTexture("_MainTex",map);
+        printed.SetFloat("_Luminous",luminous?1:0);
+        return Group(parent,name,printed);
+    }
+    public Transform Group(Transform parent,string name,Material material=null)
     {
         var go=new GameObject(name);
         go.transform.SetParent(parent,false);
         var m=new Mesh{name=name};
         if(v.Count>65534)m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
         m.SetVertices(v);m.SetNormals(n);m.SetColors(colors);m.SetTriangles(idx,0);
+        if(uv.Count!=0){m.SetUVs(0,uv);uv.Clear();}
         m.UploadMeshData(true);
         go.AddComponent<MeshFilter>().sharedMesh=m;
-        go.AddComponent<MeshRenderer>().sharedMaterial=mat;
+        go.AddComponent<MeshRenderer>().sharedMaterial=material?material:mat;
         v.Clear();n.Clear();colors.Clear();idx.Clear();
         return go.transform;
     }

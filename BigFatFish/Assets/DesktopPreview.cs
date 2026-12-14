@@ -81,6 +81,38 @@ public class DesktopPreview : MonoBehaviour
             Destroy(tex);
         }
         yield return Snap("Home","Idle",.6f);
+        void Button(float x,float bottom,PetHud.Panel expected)
+        {
+            var safe=Screen.safeArea;
+            float u=Mathf.Min(safe.width/420,safe.height/475);
+            room.Pointer(new Vector2(safe.center.x+(x-210)*u,safe.yMin+bottom*u),true);
+            if(room.Hud.Current!=expected){Debug.LogError($"Menu {room.Hud.Current} expected {expected}");errors++;}
+        }
+        Button(56,45,PetHud.Panel.Feed);
+        yield return Snap("Feed","Idle",.26f);
+        Button(133,45,PetHud.Panel.Chat);
+        yield return Snap("Chat","Idle",.25f);
+        Button(210,135,PetHud.Panel.Key);
+        room.Hud.Back();
+        if(room.Hud.Current!=PetHud.Panel.Chat)errors++;
+        Button(287,45,PetHud.Panel.Diary);
+        yield return Snap("Diary","Idle",.25f);
+        Button(210,45,PetHud.Panel.Games);
+        yield return Snap("Games","Idle",.25f);
+        Button(364,45,PetHud.Panel.Settings);
+        yield return Snap("Settings","Idle",.25f);
+        Button(210,140,PetHud.Panel.Key);
+        yield return Snap("Key","Idle",.25f);
+        Button(210,345,PetHud.Panel.Closed);
+        if(room.Life.cakes!=0||room.Life.puddings!=0)errors++;
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-uiCheck")>=0)
+        {
+            room.ToggleNight();
+            yield return Snap("Dusk","Idle",.3f);
+            Debug.Log("UI checks failed: "+errors);
+            Application.Quit(errors==0?0:1);
+            yield break;
+        }
         Tap(Harbor.Bed);
         yield return Snap("Nap","Sleep",3.1f);
         Tap(Harbor.Bed);
@@ -95,7 +127,8 @@ public class DesktopPreview : MonoBehaviour
         Tap(Harbor.Lamp);
         for(int i=0;i<3;i++){yield return new WaitForSeconds(1);Tap(Harbor.PC);}
         yield return new WaitForSeconds(6.6f);
-        room.Pointer(room.CakeButton,true);
+        Button(56,45,PetHud.Panel.Feed);
+        Button(83,125,PetHud.Panel.Closed);
         yield return Snap("Snack","Eat",.66f);
         if(room.Life.cakes!=1||room.Life.wins!=1)errors++;
         yield return new WaitForSeconds(2.2f);
@@ -103,8 +136,15 @@ public class DesktopPreview : MonoBehaviour
         yield return Snap("Caught","Caught",.55f);
         Tap(room.PetPosition+Vector3.up*.55f);
         yield return Snap("Explanation","Idle",.35f);
-        room.HistoryOpen=true;
+        Button(364,45,PetHud.Panel.Settings);
+        Button(180,206,PetHud.Panel.Journal);
         yield return Snap("History","Idle",.3f);
+        room.Hud.Back();
+        if(room.Hud.Current!=PetHud.Panel.Settings)errors++;
+        Button(210,45,PetHud.Panel.Games);
+        Button(210,206,PetHud.Panel.Closed);
+        yield return Snap("GameFromDock","Game",1.7f);
+        if(!room.PlayingTogether)errors++;
         Debug.Log("Pet checks failed: "+errors);
         Application.Quit(errors==0?0:1);
     }

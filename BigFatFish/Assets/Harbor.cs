@@ -3,7 +3,7 @@ using UnityEngine;
 // World units are metres. The furniture also supplies the interaction bounds.
 public sealed class Harbor
 {
-    public Transform cabin,shadow,screen,book,cake,pudding,band,fish,moon,sun,light,rug,prize;
+    public Transform cabin,screen,book,cake,pudding,band,fish,moon,sun,light,rug,prize;
     public static readonly Vector3 Home=new Vector3(0,0,-.62f);
     public static readonly Vector3 Bed=new Vector3(-.65f,.34f,1.03f);
     public static readonly Vector3 Desk=new Vector3(.64f,.415f,1.02f);
@@ -30,49 +30,43 @@ public sealed class Harbor
         Study();
         Accessories();
         Snacks(parent);
-        S("~6298BD",0,0,0,.64f,.003f,.41f);
-        S("~578BB5",0,.001f,0,.405f,.003f,.23f);
-        shadow=m.Group(parent,"Foot shadow");
+
     }
 
     void Shell()
     {
         B("~FDE9D7",0,1.55f,1.72f,8,4,.04f,0);
+        m.Group(cabin,"Plaster");
+        m.Print(cabin,"Seashell wallpaper","Wallpaper",1,1,(u,v)=>new Vector3(3.3f*(u-.5f),3.3f*(1-v),1.695f));
         for(int i=-17;i<=17;i++)
         {
             float x=i*.19f;
-            B("~FADECF",x,1.7f,1.697f,.018f,2.7f,.003f,0);
+
             B(i%2==0?"~A8D6EF":"~B4DFF4",x,.245f,1.64f,.187f,.51f,.087f,.01f);
-            B(i%2==0?"~FAD6B5":"~FFE3C3",0,-.035f,i*.227f,8,.046f,.224f,0);
+            B(i%2==0?"~F9D7B8":"~FFE1BF",0,-.035f,i*.227f,8,.046f,.224f,0);
             for(int j=-1;j<=1;j++)
-                B("~E2B192",j*1.36f+(i%3)*.455f,-.0116f,i*.227f,.004f,.0006f,.222f,0);
+                B("~E2B999",j*1.36f+(i%3)*.455f,-.0116f,i*.227f,.004f,.0006f,.222f,0);
         }
         B("~D39F85",0,-.08f,0,8,.09f,8,0);
         B("~779CD7",0,.484f,1.576f,8,.069f,.087f);
         B(white,0,.53f,1.57f,8,.054f,.115f);
         B(white,0,.025f,1.569f,8,.09f,.09f);
         m.Group(cabin,"Painted wall");
-        // Elliptical woven rug with double piping and little compass marks.
-        S("~D1A18F",0,-.012f,-.54f,2.22f,.008f,1.66f);
-        S("~5166AC",0,-.009f,-.54f,2.19f,.009f,1.63f);
-        S("~FFFCDE",0,-.007f,-.54f,2.12f,.009f,1.56f);
-        S("~6DB2E3",0,-.005f,-.54f,2.05f,.009f,1.5f);
-        S("~C3F7F8",0,-.003f,-.54f,1.83f,.009f,1.33f);
-        S("~94DAF0",0,-.001f,-.54f,1.78f,.009f,1.28f);
-        for(int i=0;i<36;i++){
-            float a=i*Mathf.PI/18;
-            S("~FFF5CD",.971f*Mathf.Sin(a),.001f,-.54f+.708f*Mathf.Cos(a),.032f,.004f,.03f);
-        }
-        rug=m.Group(cabin,"Rug");
+        rug=m.Disk(cabin,"Woven compass","Tide",new Vector3(0,-.002f,-.54f),1.09f,.81f,false);
         // Two scalloped strings of warm fairy lights.
         for(int side=-1;side<=1;side+=2)
         {
-            float Y(float t)=>1.873f-.423f*Mathf.Sin(t*Mathf.PI);
+            float Y(float t)=>1.913f-.453f*Mathf.Sin(t*Mathf.PI);
             for(int i=0;i<20;i++)
             {
                 float x=i*.073f*side,y=Y(i*.05f);
                 m.Line("~936887",x,y,1.45f,x+.073f*side,Y((i+1)*.05f),.009f);
-                if(i%2==0)S("!FFE58B",x,y-.021f,1.44f,.052f,.064f,.052f);
+                if(i%2==0)
+                {
+                    B("9A6874",x,y-.012f,1.445f,.028f,.028f,.025f);
+                    S("!FFDF89",x,y-.042f,1.44f,.046f,.059f,.047f);
+                    S("!FFFBE4",x-.004f,y-.038f,1.422f,.029f,.039f,.022f);
+                }
             }
         }
         for(int side=-1;side<=1;side+=2)
@@ -80,7 +74,9 @@ public sealed class Harbor
             float x=side*.475f,y=side==1?1.147f:1.05f;
             String(wood,x,1.512f,y,1.49f);
             S(coral,x,y+.09f,1.47f,.035f,.035f,.035f);
-            m.Star("!FFD165",x,y,1.462f,.067f,12);
+            m.Pendant("DB8755",x,y-.009f,1.46f,.08f,12);
+            m.Pendant("!FFD165",x,y,1.454f,.078f,12);
+            S("!FFF8CC",x-.008f,y+.012f,1.431f,.021f,.013f,.008f,30);
         }
         m.Group(cabin,"Sunwashed boards and rug");
     }
@@ -96,37 +92,30 @@ public sealed class Harbor
             float a=i*Mathf.PI/6;
             S("FFD475",x+.361f*Mathf.Cos(a),y+.361f*Mathf.Sin(a),1.574f,.029f,.029f,.025f);
         }
-        // Ocean bands follow the circular rim.
-        for(int i=0;i<51;i++){
-            float dx=(i-25)*.01245f;
-            float low=y-Mathf.Sqrt(.317f*.317f-dx*dx),high=y-.05f+.012f*Mathf.Cos(dx*30);
-            if(high>low)B("~409ED9",x+dx,(low+high)/2,1.547f,.0126f,high-low,.008f,0);
-            high=y-.142f+.015f*Mathf.Sin(dx*32);
-            if(high>low)B("~59C8E0",x+dx,(low+high)/2,1.532f,.0126f,high-low,.008f,0);
-        }
-        for(int i=0;i<2;i++){
-            float cx=x+(i==0?-.166f:.126f),cy=y+(i==0?.105f:.028f);
-            S(white,cx,cy,1.535f,.208f,.042f,.023f);
-            S(white,cx-.02f,cy+.025f,1.53f,.095f,.07f,.022f);
-            S(white,cx+.026f,cy+.019f,1.53f,.078f,.057f,.022f);
-        }
-        B("~D3FFFF",x-.112f,y-.132f,1.52f,.091f,.007f,.005f);
-        B("~D3FFFF",x+.127f,y-.195f,1.52f,.103f,.007f,.005f);
+        m.Group(cabin,"Polished brass rim");
+        sun=m.Disk(cabin,"Morning coast","Coast",new Vector3(x,y,1.545f),.319f,.319f,true);
+        moon=m.Disk(cabin,"Moonlit coast","Moonlight",new Vector3(x,y,1.545f),.319f,.319f,true);
         // Cloud-shaped trim above the bed.
         for(int i=0;i<4;i++){
             S(white,-1.055f+.114f*i,1.053f+(i==1?.055f:0),1.592f,.218f,i==1?.245f:.16f,.065f);
         }
+        // The sleeping cloud mobile.
+        for(int side=-1;side<=1;side+=2)
+        {
+            float cx=-.886f+side*.067f;
+            m.Line("~604F71",cx-.024f,1.076f,1.549f,cx,1.065f,.008f);
+            m.Line("~604F71",cx,1.065f,1.549f,cx+.024f,1.076f,.008f);
+            S("~FFA09D",cx+side*.022f,1.047f,1.548f,.053f,.022f,.008f);
+        }
+        S("~C07B7E",-.886f,1.051f,1.546f,.027f,.019f,.008f);
         for(int i=0;i<3;i++){
             float xx=-1.036f+i*.15f,bot=.85f-(i%2)*.082f;
             String("DFAE77",xx,1.04f,bot,1.549f);
-            m.Star(i==1?coral:gold,xx,bot,1.53f,.058f,9);
+            S("FFD08F",xx,bot+.071f,1.53f,.025f,.025f,.025f);
+            m.Pendant(i==1?"DB7183":"C48855",xx,bot-.007f,1.531f,.061f,9);
+            m.Pendant(i==1?coral:gold,xx,bot,1.523f,.061f,9);
         }
         m.Group(cabin,"Porthole and mobile");
-        S("!FFDA68",.08f,1.245f,1.534f,.148f,.148f,.02f);
-        sun=m.Group(cabin,"Sun");
-        S("!FFFFD5",.08f,1.245f,1.535f,.15f,.15f,.02f);
-        S("79D8F8",.115f,1.266f,1.516f,.127f,.127f,.017f);
-        moon=m.Group(cabin,"Moon");
     }
     void Whale(float x,float y,float z,float s)
     {
@@ -134,13 +123,15 @@ public sealed class Harbor
         S("E3F7FF",x,y-.038f*s,z-.038f*s,.255f*s,.111f*s,.13f*s);
         S(blue,x+.137f*s,y+.028f*s,z,.131f*s,.058f*s,.06f*s,35);
         S(blue,x+.153f*s,y+.059f*s,z,.083f*s,.049f*s,.086f*s,-33);
-        S(ink,x-.06f*s,y+.004f*s,z-.086f*s,.019f*s,.023f*s,.019f*s);
-        S(coral,x-.04f*s,y-.014f*s,z-.089f*s,.035f*s,.013f*s,.01f*s);
-        S("74BDEF",x+.02f*s,y-.021f*s,z-.096f*s,.075f*s,.044f*s,.028f*s,-24);
+        S("262F59",x-.064f*s,y+.025f*s,z-.086f*s,.029f*s,.032f*s,.019f*s);
+        S("!FFFFFF",x-.069f*s,y+.033f*s,z-.094f*s,.009f*s,.01f*s,.009f*s);
+        S("96C4FF",x-.038f*s,y+.068f*s,z-.055f*s,.048f*s,.015f*s,.016f*s,15);
+        S(coral,x-.044f*s,y+.002f*s,z-.089f*s,.035f*s,.013f*s,.01f*s);
+        S("74BDEF",x+.022f*s,y-.002f*s,z-.096f*s,.075f*s,.044f*s,.028f*s,-24);
     }
     void Bedstead()
     {
-        S("~E6B49E",-.69f,-.011f,.99f,1.33f,.006f,1.21f);
+
         foreach(float x in new[]{-1.131f,-.198f})
         foreach(float z in new[]{.632f,1.397f})B(wood,x,.074f,z,.089f,.164f,.087f,.02f);
         B("CE825F",-.674f,.144f,1.01f,1.135f,.112f,.994f,.041f);
@@ -148,21 +139,34 @@ public sealed class Harbor
         B("FDBF91",-1.192f,.367f,1.01f,.09f,.571f,1.012f,.042f);
         B("FFE5C3",-1.135f,.404f,1.01f,.061f,.425f,.899f,.03f);
         B(white,-.632f,.269f,1.01f,1.054f,.159f,.956f,.072f);
-        B("B2B2F2",-.482f,.324f,.998f,.738f,.159f,1.01f,.072f);
-        B("777CCD",-.482f,.278f,.505f,.73f,.16f,.066f,.032f);
-        B("DDD7FF",-.8f,.401f,.998f,.157f,.071f,1.018f,.035f);
-        B("DDD7FF",-.8f,.301f,.488f,.157f,.241f,.053f,.021f);
-        for(int i=0;i<4;i++)m.Star("FFEFBA",-.656f+i*.147f,.272f,.461f,.037f,12);
-        for(int i=0;i<4;i++)for(int j=0;j<3;j++)
-            B("~F0E6FF",-.66f+.144f*i,.404f,.662f+.294f*j,.043f,.004f,.045f,0,0,0,45);
+        B("8A85CF",-.482f,.322f,.998f,.74f,.155f,.973f,.072f);
+        B("FFE1A1",-.68f,.145f,.503f,1.093f,.019f,.038f,.009f);
+        B("CB825D",-1.192f,.399f,.51f,.107f,.598f,.106f,.034f);
+        S("FFCA83",-1.192f,.71f,.51f,.132f,.107f,.132f);
+        m.Group(cabin,"Bed · maple frame");
+        m.Print(cabin,"Quilt · folded hem","Duvet",56,72,(u,v)=>{
+            // The top rolls over the edge of the mattress and hangs in loose folds.
+            float t=Mathf.Clamp01((v-.71f)*10)*Mathf.PI*.5f;
+            float side=Mathf.Max(v-.81f,0);
+            float fold=.011f*Mathf.Cos(u*29+v*4)+.006f*Mathf.Sin(u*51-v*3);
+            float edge=.032f*Mathf.Exp(-Mathf.Pow((u-.072f)*15,2))-.016f*Mathf.Exp(-Mathf.Pow((u-.175f)*33,2));
+            float puff=fold+edge-.063f*Mathf.Exp(-Mathf.Pow((u-1)*16,2));
+            float x=-.88f+.79f*u+.009f*Mathf.Sin(v*9);
+            float z=1.498f-Mathf.Min(v,.71f)*1.326f-(.109f+puff)*Mathf.Sin(t)-.12f*side;
+            float y=.316f+(.109f+puff)*Mathf.Cos(t)-side*(.85f+fold*4);
+            return new Vector3(x,y,z);
+        });
         B("FFF4ED",-1.002f,.393f,1,.25f,.132f,.714f,.062f,-9);
         B("FFD1CB",-1.007f,.422f,1.27f,.264f,.155f,.324f,.076f,-8);
-        Whale(-.924f,.533f,1.303f,1.04f);
+        B("FFC4C2",-1.012f,.449f,.78f,.255f,.076f,.322f,.038f,-9);
+        B("FFF6EA",-1.012f,.465f,.78f,.24f,.109f,.26f,.05f,-9);
+        for(int i=0;i<3;i++)B("~FFCCD0",-1.007f,.522f,.71f+i*.072f,.174f,.005f,.031f,.002f,-9);
+        Whale(-.942f,.572f,1.248f,1.12f);
         m.Group(cabin,"Bed · blue whale");
     }
     void Study()
     {
-        S("~E6B49E",.693f,-.011f,1.06f,1.27f,.005f,.853f);
+
         foreach(float x in new[]{.22f,1.13f})
         foreach(float z in new[]{.863f,1.373f})B(wood,x,.196f,z,.067f,.398f,.065f,.016f);
         B("FFE3BA",1.031f,.219f,1.102f,.294f,.357f,.554f,.023f);
@@ -172,7 +176,13 @@ public sealed class Harbor
         }
         B(wood,.679f,.378f,1.108f,1.072f,.071f,.662f,.023f);
         B(cream,.679f,.419f,1.108f,1.105f,.065f,.692f,.022f);
-        B("A2D6F6",.596f,.46f,1.01f,.63f,.012f,.343f,.005f);
+        B("C98C70",.56f,.311f,.979f,.638f,.09f,.348f,.012f);
+        B("FFE6C6",.56f,.313f,.8f,.606f,.076f,.043f,.013f);
+        B("D9885C",.56f,.315f,.769f,.11f,.022f,.029f,.01f);
+        B("FFF4B8",.56f,.316f,.765f,.095f,.013f,.033f,.006f);
+        B("FFF1CE",.679f,.392f,.763f,1.049f,.014f,.012f,.005f);
+        B("77AACD",.622f,.457f,1.01f,.592f,.012f,.385f,.005f);
+        B("A2D6F6",.622f,.464f,1.01f,.577f,.007f,.368f,.003f);
         B("B6BFF0",.615f,.474f,1.299f,.273f,.044f,.158f,.02f);
         B("9B9ED7",.615f,.538f,1.323f,.087f,.157f,.073f);
         B(ink,.615f,.718f,1.295f,.628f,.402f,.088f,.037f);
@@ -183,18 +193,42 @@ public sealed class Harbor
         for(int i=0;i<10;i++)for(int j=0;j<4;j++)
             B(i==0||i==9?"FF9FBD":"A7B8E6",.378f+i*.038f,.513f,.903f+j*.034f,.033f,.016f,.029f,.004f);
         S(white,.834f,.49f,.961f,.066f,.049f,.099f);
-        B(gold,1.041f,.483f,1.124f,.18f,.052f,.173f,.025f);
+        B("FD9D99",.834f,.513f,.974f,.009f,.007f,.031f);
+        S("B27558",1.041f,.473f,1.124f,.191f,.042f,.173f);
+        S("FFCA79",1.041f,.49f,1.124f,.16f,.04f,.145f);
         B(wood,1.041f,.613f,1.124f,.024f,.241f,.022f);
-        S("FFD471",1.04f,.745f,1.122f,.239f,.199f,.224f);
-        S(gold,1.04f,.847f,1.122f,.042f,.04f,.038f);
+        m.Shade(1.04f,.68f,1.122f);
+        String("AD614B",1.127f,.686f,.573f,1.065f);
+        S(gold,1.127f,.563f,1.065f,.023f,.033f,.023f);
+        // A tiny cup of sharpened pencils.
+        B("F3858D",.233f,.528f,1.265f,.108f,.151f,.106f,.028f);
+        B("FFE3B2",.233f,.583f,1.265f,.114f,.029f,.107f,.014f);
+        m.Pendant("FFF5CB",.233f,.524f,1.204f,.033f);
+        for(int i=-1;i<=1;i++){
+            float px=.233f+i*.031f,py=.623f+.013f*i;
+            B(books[i+2],px,py,1.26f,.018f,.145f,.018f,.004f,-12*i);
+            S("FFE1AE",px+.015f*i,py+.071f,1.26f,.017f,.031f,.016f,-12*i);
+        }
+        B("CF865F",.869f,1.014f,1.481f,.783f,.05f,.211f,.015f);
+        for(int i=0;i<2;i++){
+            float x=.566f+.579f*i;
+            B("DE9972",x,.946f,1.593f,.046f,.137f,.065f);
+            B("FFC98D",x,.942f,1.526f,.04f,.155f,.038f,.009f,0,-51);
+        }
         B("FFF2D9",.869f,1.04f,1.481f,.789f,.061f,.226f,.016f);
         for(int i=0;i<5;i++){
             float h=.164f+(i%3)*.044f;
             float x=.581f+i*.073f;
             B(books[i],x,1.07f+h*.5f,1.477f,.07f,h,.145f,.009f);
-            B(cream,x,1.126f,1.402f,.06f,.012f,.005f);
+            B(cream,x,1.103f,1.402f,.06f,.009f,.005f);
+            B(cream,x,1.116f,1.402f,.06f,.005f,.004f);
+            B(white,x,1.044f+h,1.402f,.055f,.011f,.005f);
+            if(i%2==0)m.Pendant("FFF1B9",x,1.074f+h*.52f,1.395f,.023f);
+            else B("FFF9EB",x,1.077f+h*.5f,1.397f,.033f,.047f,.005f);
         }
         S("FFAFA3",1.046f,1.138f,1.46f,.159f,.157f,.149f);
+        S("FFE6BA",1.046f,1.186f,1.46f,.174f,.047f,.157f);
+        S("FA798E",1.046f,1.147f,1.384f,.045f,.044f,.018f);
         for(int i=-2;i<=2;i++)
             S(i%2==0?"57BEAF":"99DC9E",1.046f+.035f*i,1.29f-.026f*Mathf.Abs(i),1.46f-.006f*i,.059f,.195f,.069f,-27*i);
         // Notebooks stacked beside the keyboard.
@@ -202,13 +236,15 @@ public sealed class Harbor
             B(books[i],.223f,.475f+i*.049f,.977f,.13f,.045f,.219f,.009f);
             B(white,.223f,.475f+i*.049f,.864f,.11f,.024f,.006f);
         }
+        B("FFE4A6",.222f,.549f,.96f,.076f,.007f,.089f,.002f,0,0,12);
+        B("FC798B",.257f,.551f,.927f,.013f,.008f,.154f,.003f,0,0,-9);
+        B("FFF2A7",.346f,.577f,1.202f,.066f,.077f,.009f,.004f,-9);
+        B("FF989B",.341f,.613f,1.193f,.03f,.018f,.008f,.002f,-9);
+        for(int i=0;i<2;i++)B("~D99779",.347f,.569f+.013f*i,1.192f,.041f,.004f,.002f,0,-9);
         m.Group(cabin,"Study · coral keyboard");
         S("!FFF2AE",1.04f,.711f,1.122f,.212f,.151f,.207f);
         light=m.Group(cabin,"Reading lamp");
-        B("!64CBED",.615f,.732f,1.203f,.536f,.284f,.009f);
-        B("!5483D7",.615f,.619f,1.196f,.533f,.058f,.009f);
-        for(int i=0;i<4;i++)S("!FAFFFA",.432f+i*.097f,.751f+Mathf.Sin(4*i)*.079f,1.194f,.019f,.019f,.009f);
-        screen=m.Group(cabin,"Reef display");
+        screen=m.Print(cabin,"Reef display","Display",1,1,(u,v)=>new Vector3(.347f+u*.536f,.874f-v*.284f,1.201f),true);
         Whale(0,0,0,.76f);
         fish=m.Group(cabin,"Whale sprite");
         fish.localPosition=new Vector3(.615f,.73f,1.13f);
@@ -221,9 +257,15 @@ public sealed class Harbor
         for(int side=-1;side<=1;side+=2)
         {
             float x=side*1.34f;
-            S("~BC9284",x,-.011f,.188f,.431f,.004f,.418f);
+
             S("FC9D83",x,.16f,.188f,.382f,.391f,.38f);
             S(cream,x,.28f,.188f,.407f,.097f,.409f);
+            S("EEBB83",x,.027f,.188f,.347f,.071f,.352f);
+            S("FFF2D8",x,.193f,.188f,.391f,.044f,.391f);
+            for(int i=-2;i<=2;i++){
+                float a=.508f*i;
+                S("FFE9B0",x+.19f*Mathf.Sin(a),.135f,.188f-.189f*Mathf.Cos(a),.027f,.027f,.027f);
+            }
             for(int i=-2;i<=2;i++)S(i%2==0?"65BDAC":"A5DB81",x+i*.07f,.512f-.069f*Mathf.Abs(i),.187f-.022f*i,.126f,.473f,.142f,-24*i);
         }
         m.Group(cabin,"Plants");

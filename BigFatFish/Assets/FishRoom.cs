@@ -11,14 +11,13 @@ public class FishRoom : MonoBehaviour
     public bool InStudio=>studio.activeSelf;
     public string Message {get;private set;}
     public float MessageEnd {get;private set;}
-    public bool HistoryOpen {get;set;}
+    public PetHud Hud=>hud;
     public bool SaveError {get;private set;}
     public bool Checking {get;private set;}
     public float Progress=>Mathf.Clamp01(elapsed/Mathf.Max(.01f,duration));
     public Vector3 PetPosition=>actor.transform.position;
     GameObject studio;
     Material backdrop;
-    Transform shadow;
     Animator actor;
     Transform head,armL,armR,handL,handR;
     SkinnedMeshRenderer face;
@@ -30,7 +29,6 @@ public class FishRoom : MonoBehaviour
     float portrait,starReady;
     Vector3 Home=>Harbor.Home-Vector3.forward*(.08f+.59f*portrait);
     bool solo;
-    public Vector2 CakeButton=>hud.CakeButton;
     public bool PlayingTogether=>Activity=="Game"&&!solo;
     public int Stars=>stars;
     Vector2 gaze,targetGaze;
@@ -72,14 +70,14 @@ public class FishRoom : MonoBehaviour
             View.transform.position=Vector3.up*(.58f-.15f*portrait)-View.transform.forward*4;
             Room.rug.localScale=new Vector3(1,1,1+.29f*portrait);
             Room.rug.localPosition=new Vector3(0,0,-.09f-.46f*portrait);
+            Shader.SetGlobalVector("_RugBounds",new Vector4(0,Room.rug.TransformPoint(0,0,-.54f).z,1.09f,.81f*Room.rug.localScale.z));
         }
     }
     public void ShowStudio(bool show)
     {
         studio.SetActive(show);
         Room.cabin.gameObject.SetActive(!show);
-        shadow.gameObject.SetActive(!show);
-        HistoryOpen=false;
+        hud?.Close();
         HideProps();
         Play("Idle",0);
         View.transform.rotation=Quaternion.Euler(show?2.805f:26,0,0);
@@ -106,7 +104,6 @@ public class FishRoom : MonoBehaviour
         path=Path.Combine(Application.persistentDataPath,Application.isEditor?"pet-editor.json":"pet-v1.json");
         Life=Checking?new PetLife{clock=PetLife.Now}:PetLife.Load(path,PetLife.Now);
         Room=new Harbor(transform,surface);
-        shadow=Room.shadow;
         View=new GameObject("View").AddComponent<Camera>();
         View.transform.SetParent(transform,false);
         View.tag="MainCamera";
@@ -262,6 +259,17 @@ public class FishRoom : MonoBehaviour
         Say(Life.night?"开盏小灯，看星星吧。":"早安，小鱼！",2);
         Save();
     }
+    public void StartStarGame()
+    {
+        if(Activity=="Caught")Explain();
+        if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"){Say("睡醒再玩吧。");return;}
+        if(Activity=="Game")
+        {
+            if(solo){solo=false;duration=elapsed+9;}
+            Say("星星亮起时点电脑，帮我收集三颗！");
+        }
+        else Visit("Game");
+    }
     void Visit(string kind,bool autonomous=false)
     {
         solo=autonomous;
@@ -364,19 +372,20 @@ public class FishRoom : MonoBehaviour
         if(!InStudio&&Life.caught&&Activity!="Caught")Catch();
         if(Input.GetKeyDown(KeyCode.B))ShowStudio(!InStudio);
         if(Input.GetKeyDown(KeyCode.R))HoldPose();
-        if(!HistoryOpen&&(Input.GetKeyDown(KeyCode.Space)||Input.GetKeyDown(KeyCode.J)))
+        if(!hud.IsOpen&&(Input.GetKeyDown(KeyCode.Space)||Input.GetKeyDown(KeyCode.J)))
         {
             if(!InStudio)actor.transform.position=Home;
             Play(Input.GetKeyDown(KeyCode.J)?"Jump":"Stomp",Input.GetKeyDown(KeyCode.J)?2:5);
         }
-        if(Input.GetKeyDown(KeyCode.Escape)){if(HistoryOpen)HistoryOpen=false;else Application.Quit();}
+        if(Input.GetKeyDown(KeyCode.Escape)){if(hud.IsOpen)hud.Back();else Application.Quit();}
         if(Input.touchCount>0)
         {
             var t=Input.GetTouch(0);
             Pointer(t.position,t.phase==TouchPhase.Began);
         }
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
-        if(reference)return;
+        // Let one-shot animations finish, but never lose a timed round while browsing.
+        if(reference||(PlayingTogether&&hud.IsOpen))return;
         elapsed+=Time.deltaTime;
         float p=Progress;
         backdrop.SetFloat("_Hearts",Activity=="Stomp"?(elapsed<.5f?2:1):0);
@@ -437,7 +446,7 @@ public class FishRoom : MonoBehaviour
                 }
                 break;
             case "Idle":
-                if(Time.time>=nextMove&&!InStudio&&!HistoryOpen)ChooseActivity();
+                if(Time.time>=nextMove&&!InStudio&&!hud.IsOpen)ChooseActivity();
                 break;
             default:
                 if(Activity=="Jump")air=Mathf.Clamp01(1-Mathf.Pow((elapsed*24-22)/8,2));
@@ -464,9 +473,11 @@ public class FishRoom : MonoBehaviour
         Room.band.localPosition=PetPosition+new Vector3(.01f,.825f,-.143f)*scale;
         Room.band.localScale=Vector3.one*scale;
     }
+    bool menuPress;
     public void Pointer(Vector2 screen,bool pressed)
     {
-        if(pressed&&!InStudio&&hud.Click(screen))return;
+        if(pressed)menuPress=!InStudio&&hud.Click(screen);
+        if(menuPress||hud.IsOpen)return;
         var pixel=new Vector2(screen.x*View.pixelWidth/Screen.width,screen.y*View.pixelHeight/Screen.height);
         if(pressed)Tap(pixel);else Look(pixel);
     }
@@ -478,9 +489,8 @@ public class FishRoom : MonoBehaviour
             var foot=View.transform.InverseTransformPoint(PetPosition);
             backdrop.SetVector("_Foot",new Vector4(foot.x+.015f,foot.y+.003f,air,0));
         }
-        shadow.position=new Vector3(PetPosition.x,.005f,PetPosition.z);
-        shadow.localScale=new Vector3(1-.37f*air,1,1-.31f*air);
-        shadow.gameObject.SetActive(!InStudio&&PetPosition.y<.3f);
+        Shader.SetGlobalVector("_PetShadow",new Vector4(PetPosition.x,PetPosition.z,air,
+            !InStudio&&PetPosition.y<.3f?1:0));
     }
     void LateUpdate()
     {
