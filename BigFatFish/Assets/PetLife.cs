@@ -1,0 +1,96 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using UnityEngine;
+
+[Serializable]
+public sealed class PetLife
+{
+    public int version=1;
+    public float fullness=58,energy=74;
+    public long clock,lastTouch,lastSnack,moodEnd;
+    public int cakes,puddings,books,games,wins,naps,raids;
+    public string mood="悠闲",activity="Idle";
+    public bool caught,night;
+    public List<string> history=new List<string>();
+    public static long Now=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    public string Feeling=>caught?"心虚":clock<moodEnd?mood:fullness<25?"肚子饿":energy<30?"犯困":"悠闲";
+
+    public void Note(string text)
+    {
+        history.Insert(0,DateTimeOffset.FromUnixTimeSeconds(clock).ToLocalTime().ToString("MM/dd HH:mm")+"   "+text);
+        if(history.Count>60)history.RemoveRange(60,history.Count-60);
+    }
+    public void Feel(string value,int seconds)
+    {
+        mood=value;
+        moodEnd=clock+seconds;
+    }
+    public void Advance(long now)
+    {
+        if(clock==0)clock=now;
+        if(now<=clock)return;
+        float hours=Math.Min(48,(now-clock)/3600f);
+        clock=now;
+        fullness=Mathf.Max(0,fullness-4*hours);
+        energy=Mathf.Clamp(energy+(activity=="Sleep"?24:-2)*hours,0,100);
+        if(fullness<=0 && !caught && now-lastSnack>=43200)
+        {
+            lastSnack=now;
+            fullness=20;
+            raids++;
+            caught=true;
+            Note("偷偷吃了一块鱼饼");
+        }
+    }
+    public bool Feed(bool dessert)
+    {
+        lastTouch=clock;
+        if(fullness>=99.95f)return false;
+        fullness=Mathf.Min(100,fullness+(dessert?15:30));
+        if(dessert)puddings++;else cakes++;
+        Feel(dessert?"超开心":"满足",120);
+        Note(dessert?"吃了焦糖布丁":"吃了香烤鱼饼");
+        return true;
+    }
+    public void Finish(string kind,bool won=false)
+    {
+        if(kind=="Sleep"){energy=Mathf.Min(100,energy+24);naps++;Note("抱着枕头睡了一觉");Feel("精神",90);}
+        if(kind=="Read"){energy=Mathf.Max(0,energy-3);books++;Note("读了一篇海底故事");Feel("好奇",70);}
+        if(kind=="Game"){energy=Mathf.Max(0,energy-5);games++;if(won)wins++;Note(won?"电脑游戏赢啦":"电脑游戏输了");Feel(won?"得意":"生闷气",65);}
+    }
+    public static PetLife Load(string path,long now)
+    {
+        foreach(string file in new[]{path,path+".bak"})
+        {
+            if(!File.Exists(file))continue;
+            try{
+                var p=JsonUtility.FromJson<PetLife>(File.ReadAllText(file));
+                if(p==null||p.version!=1||p.history==null||p.clock<1||p.clock>253402300799L||
+                    !(p.fullness>=0&&p.fullness<=100&&p.energy>=0&&p.energy<=100))continue;
+                p.Advance(now);
+                return p;
+            }catch(Exception e){Debug.LogWarning(e.Message);}
+        }
+        return new PetLife{clock=now};
+    }
+    public bool Save(string path)
+    {
+        try{
+            string tmp=path+".tmp";
+            File.WriteAllText(tmp,JsonUtility.ToJson(this));
+            if(File.Exists(path))
+            {
+                try{File.Replace(tmp,path,path+".bak");}
+                catch(PlatformNotSupportedException)
+                {
+                    File.Copy(path,path+".bak",true);
+                    File.Delete(path);
+                    File.Move(tmp,path);
+                }
+            }
+            else File.Move(tmp,path);
+            return true;
+        }catch(Exception e){Debug.LogWarning("Pet save: "+e.Message);return false;}
+    }
+}

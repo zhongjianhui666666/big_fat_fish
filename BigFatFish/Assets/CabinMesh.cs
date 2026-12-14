@@ -1,0 +1,111 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+// Rounded furniture and small props share one vertex-coloured material.
+// Each movable group is a single mesh, independent of its ornament count.
+public sealed class CabinMesh
+{
+    readonly Material mat;
+    readonly List<Vector3> v=new List<Vector3>(), n=new List<Vector3>();
+    readonly List<Color32> colors=new List<Color32>();
+    readonly List<int> idx=new List<int>();
+    readonly Dictionary<string,Color32> palette=new Dictionary<string,Color32>();
+    public CabinMesh(Shader shader){mat=new Material(shader);}
+    Color32 ColorOf(string hex)
+    {
+        if(palette.TryGetValue(hex,out var c))return c;
+        var prefix=hex[0];
+        if(!ColorUtility.TryParseHtmlString("#"+hex.TrimStart('!','~'),out var raw))throw new System.Exception(hex);
+        c=raw;
+        c.a=(byte)(prefix=='!'?22:prefix=='~'?170:255);
+        palette.Add(hex,c);
+        return c;
+    }
+    void Add(Vector3 p,Vector3 normal,Color32 c){v.Add(p);n.Add(normal);colors.Add(c);}
+    void Quad(int a,int b,int c,int d)
+    {
+        idx.Add(a);idx.Add(b);idx.Add(c);
+        idx.Add(c);idx.Add(b);idx.Add(d);
+    }
+    public void Box(string color,float x,float y,float z,float w,float h,float depth,float r=.01f,float roll=0,float pitch=0,float yaw=0)
+    {
+        var tint=ColorOf(color);
+        var center=new Vector3(x,y,z);
+        var rot=Quaternion.Euler(pitch,yaw,roll);
+        var half=new Vector3(w,h,depth)*.5f;
+        r=Mathf.Min(r,Mathf.Min(half.x,Mathf.Min(half.y,half.z))*.98f);
+        int last=r<.003f?1:r<.018f?3:5;
+        float Coord(int i,float m)
+        {
+            if(i==0)return -m;
+            if(i==last)return m;
+            float f=last==3?1:(i==1||i==4?.42f:1);
+            return (i*2<last?-1:1)*(m-r*f);
+        }
+        for(int axis=0;axis<3;axis++)
+        for(int s=-1;s<=1;s+=2)
+        {
+            int u=(axis+1)%3,t=(axis+2)%3;
+            for(int j=0;j<=last;j++)
+            for(int i=0;i<=last;i++)
+            {
+                Vector3 p=Vector3.zero;
+                p[axis]=half[axis]*s;p[u]=Coord(i,half[u])*s;p[t]=Coord(j,half[t]);
+                Vector3 normal=Vector3.zero;normal[axis]=s;
+                if(last!=1)
+                {
+                    var ext=half-Vector3.one*r;
+                    var inside=Vector3.Min(ext,Vector3.Max(-ext,p));
+                    normal=(p-inside).normalized;
+                    p=inside+normal*r;
+                }
+                int k=v.Count;
+                Add(center+rot*p,rot*normal,tint);
+                if(i>0&&j>0)Quad(k-last-2,k-last-1,k-1,k);
+            }
+        }
+    }
+    public void Ball(string c,float x,float y,float z,float w,float h,float depth,float tilt=0,float pitch=0)
+    {
+        var tint=ColorOf(c);
+        var center=new Vector3(x,y,z);
+        var rot=Quaternion.Euler(pitch,0,tilt);
+        var size=new Vector3(w,h,depth)*.5f;
+        int seg=Mathf.Max(w,depth)>.45f?48:16;
+        int rings=seg/2;
+        for(int j=0;j<=rings;j++)
+        for(int i=0;i<=seg;i++)
+        {
+            float a=i*2*Mathf.PI/seg,b=(j/(float)rings-.5f)*Mathf.PI;
+            var p=new Vector3(Mathf.Cos(a)*Mathf.Cos(b),Mathf.Sin(b),-Mathf.Sin(a)*Mathf.Cos(b));
+            int k=v.Count;
+            Add(center+rot*Vector3.Scale(size,p),rot*new Vector3(p.x/w,p.y/h,p.z/depth).normalized,tint);
+            if(i>0&&j>0)Quad(k-seg-2,k-seg-1,k-1,k);
+        }
+    }
+    public void Star(string c,float x,float y,float z,float radius,float rot=0)
+    {
+        for(int i=0;i<5;i++)
+        {
+            float d=rot+i*72,a=d*Mathf.Deg2Rad;
+            Ball(c,x-Mathf.Sin(a)*radius*.4f,y+Mathf.Cos(a)*radius*.4f,z,radius*.64f,radius*1.18f,radius*.38f,d);
+        }
+    }
+    public void Line(string c,float x,float y,float z,float x2,float y2,float size)
+    {
+        Box(c,(x+x2)/2,(y+y2)/2,z,Vector2.Distance(new Vector2(x,y),new Vector2(x2,y2))+.0005f,size,size,0,Mathf.Atan2(y2-y,x2-x)*Mathf.Rad2Deg);
+    }
+    public Transform Group(Transform parent,string name)
+    {
+        var go=new GameObject(name);
+        go.transform.SetParent(parent,false);
+        var m=new Mesh{name=name};
+        if(v.Count>65534)m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+        m.SetVertices(v);m.SetNormals(n);m.SetColors(colors);m.SetTriangles(idx,0);
+        m.UploadMeshData(true);
+        go.AddComponent<MeshFilter>().sharedMesh=m;
+        go.AddComponent<MeshRenderer>().sharedMaterial=mat;
+        v.Clear();n.Clear();colors.Clear();idx.Clear();
+        return go.transform;
+    }
+}

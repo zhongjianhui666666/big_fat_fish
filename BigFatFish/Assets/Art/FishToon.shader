@@ -41,6 +41,7 @@ Shader "BigFatFish/FishToon"
    struct Varying {float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half3 normal:TEXCOORD1; float3 world:TEXCOORD2;};
    sampler2D _MainTex;
    half4 _Shade,_Lit;
+   half _RoomNight;
    Varying vert(appdata_base v)
    {
     Varying o;
@@ -60,7 +61,8 @@ Shader "BigFatFish/FishToon"
     half t=saturate((ndl-.10h)*5);
     half3 tint=lerp(_Shade.rgb,_Lit.rgb,t);
     half3 rgb=GammaToLinearSpace(paint.rgb)*tint;
-    return half4(LinearToGammaSpace(rgb),1);
+    half3 fill=lerp(half3(1,1,1),half3(.83,.85,1),_RoomNight);
+    return half4(LinearToGammaSpace(rgb)*fill,1);
    }
    ENDCG
   }

@@ -1,57 +1,112 @@
 using UnityEngine;
+using System.IO;
 
 public class FishRoom : MonoBehaviour
 {
-    public Shader surface;
-    public Shader studioShader;
-    GameObject studio, cabin;
-    Material backdrop;
-    bool reference;
-    float introEnd;
+    public Shader surface,studioShader;
     public Camera View {get;private set;}
-    Animator actor;
-    SkinnedMeshRenderer face;
-    Transform shadow;
-    int blink, happy, left, right, up, down;
-    float nextBlink, lastTap=-10, petTime, nextMove, lookUntil;
-    int pats;
-    Vector2 gaze, targetGaze;
-    Vector3 from, to;
-    float elapsed, duration;
     public string Activity {get;private set;}="Idle";
+    public PetLife Life {get;private set;}
+    public Harbor Room {get;private set;}
+    public bool InStudio=>studio.activeSelf;
+    public string Message {get;private set;}
+    public float MessageEnd {get;private set;}
+    public bool HistoryOpen {get;set;}
+    public bool SaveError {get;private set;}
+    public bool Checking {get;private set;}
+    public float Progress=>Mathf.Clamp01(elapsed/Mathf.Max(.01f,duration));
+    public Vector3 PetPosition=>actor.transform.position;
+    GameObject studio;
+    Material backdrop;
+    Transform shadow;
+    Animator actor;
+    Transform head,armL,armR,handL,handR;
+    SkinnedMeshRenderer face;
+    int blink,happy,left,right,up,down,mouth;
+    bool reference,dessert,paused;
+    PetHud hud;
+    float nextBlink,lastTap=-10,petTime,nextMove,lookUntil,nextSave;
+    int pats,autoIndex,stars;
+    float portrait,starReady;
+    Vector3 Home=>Harbor.Home-Vector3.forward*(.08f+.59f*portrait);
+    bool solo;
+    public Vector2 CakeButton=>hud.CakeButton;
+    public bool PlayingTogether=>Activity=="Game"&&!solo;
+    public int Stars=>stars;
+    Vector2 gaze,targetGaze;
+    Vector3 from,to;
+    float elapsed,duration,baseScale;
+    string arrival,path;
+    static readonly Vector3 StudySpot=new Vector3(.49f,0,.175f);
+    static readonly Vector3 BedFront=new Vector3(-.48f,0,.12f);
+    static readonly Vector3 Feet=new Vector3(-.265f,.49f,.929f);
     void Start()
     {
         Application.targetFrameRate=Application.isMobilePlatform?30:60;
         QualitySettings.antiAliasing=4;
         Setup();
         if(!enabled)return;
+        hud=new PetHud(this);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        ShowStudio(true);
-        HoldPose();
-        introEnd=Time.time+1.6f;
         gameObject.AddComponent<DesktopPreview>().Connect(View);
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-captureStudio")>=0)HoldPose();
 #endif
         FitScreen();
+        if(!InStudio && Life.caught)Catch();
+        else if(!InStudio && Life.activity=="Sleep" && Life.energy<100)
+        {
+            actor.transform.position=Feet;
+            Play("Sleep",12);
+        }
+        else if(!InStudio && Life.lastTouch==0)Say("摸摸我，或者点点房间里的东西！",4);
     }
     void FitScreen()
     {
-        View.orthographicSize=studio.activeSelf ? Mathf.Max(.673f,.54f/View.aspect) : Mathf.Max(1.06f,.515f/View.aspect);
+        float aspect=View.aspect;
+        portrait=Mathf.InverseLerp(.8f,.46f,aspect);
+        baseScale=InStudio?1:Mathf.Lerp(1.11f,1.46f,portrait);
+        View.orthographicSize=InStudio?Mathf.Max(.673f,.54f/aspect):Mathf.Max(1.5f,(1.328f-.177f*portrait)/aspect);
+        if(!InStudio)
+        {
+            View.transform.rotation=Quaternion.Euler(20+11*portrait,0,0);
+            View.transform.position=Vector3.up*(.58f-.15f*portrait)-View.transform.forward*4;
+            Room.rug.localScale=new Vector3(1,1,1+.29f*portrait);
+            Room.rug.localPosition=new Vector3(0,0,-.09f-.46f*portrait);
+        }
     }
     public void ShowStudio(bool show)
     {
         studio.SetActive(show);
-        cabin.SetActive(!show);
+        Room.cabin.gameObject.SetActive(!show);
         shadow.gameObject.SetActive(!show);
-        View.transform.rotation=Quaternion.Euler(show?2.805f:12,0,0);
-        View.transform.position=(show?new Vector3(.017f,.576f,0):Vector3.up*.51f)-View.transform.forward*4;
-        actor.transform.rotation=Quaternion.Euler(0,show?195.47f:165,0);
+        HistoryOpen=false;
+        HideProps();
+        Play("Idle",0);
+        View.transform.rotation=Quaternion.Euler(show?2.805f:26,0,0);
+        View.transform.position=(show?new Vector3(.017f,.576f,0):Vector3.up*.565f)-View.transform.forward*4;
+        actor.transform.position=show?Vector3.zero:Home;
+        actor.transform.rotation=Quaternion.Euler(0,show?195.47f:188,0);
         FitScreen();
+        actor.transform.localScale=Vector3.one*baseScale;
         SetShadow(0);
+        Lighting();
+    }
+    void Lighting()
+    {
+        Room.sun.gameObject.SetActive(!Life.night);
+        Room.light.gameObject.SetActive(Life.night);
+        Room.moon.gameObject.SetActive(Life.night);
+        Shader.SetGlobalFloat("_RoomNight",Life.night&&!InStudio?1:0);
     }
     public void Setup()
     {
-        shadow=Harbor.Build(transform,surface);
-        cabin=transform.Find("Cabin").gameObject;
+        var args=System.Environment.GetCommandLineArgs();
+        Checking=System.Array.IndexOf(args,"-petCheck")>=0||System.Array.IndexOf(args,"RoomCheck.Run")>=0
+            ||System.Array.IndexOf(args,"-captureStudio")>=0;
+        path=Path.Combine(Application.persistentDataPath,Application.isEditor?"pet-editor.json":"pet-v1.json");
+        Life=Checking?new PetLife{clock=PetLife.Now}:PetLife.Load(path,PetLife.Now);
+        Room=new Harbor(transform,surface);
+        shadow=Room.shadow;
         View=new GameObject("View").AddComponent<Camera>();
         View.transform.SetParent(transform,false);
         View.tag="MainCamera";
@@ -60,9 +115,6 @@ public class FishRoom : MonoBehaviour
         View.farClipPlane=12;
         View.allowHDR=false;
         View.allowMSAA=true;
-        View.orthographicSize=1.06f;
-        View.transform.rotation=Quaternion.Euler(12,0,0);
-        View.transform.position=Vector3.up*.51f-View.transform.forward*4;
         View.clearFlags=CameraClearFlags.SolidColor;
         View.backgroundColor=new Color(.73f,.84f,.95f);
         studio=GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -72,25 +124,30 @@ public class FishRoom : MonoBehaviour
         studio.transform.localScale=Vector3.one*40;
         studio.GetComponent<Renderer>().sharedMaterial=backdrop=new Material(studioShader);
         studio.SetActive(false);
+        FitScreen();
+        Lighting();
         var prefab=Resources.Load<GameObject>("Fish");
-        if(!prefab)
-        {
-            Debug.LogError("Missing local character. Run the private asset setup in README.md.");
-            enabled=false;
-            return;
-        }
+        if(!prefab){Debug.LogError("Run private asset setup in README.md");enabled=false;return;}
         actor=Instantiate(prefab,transform).GetComponent<Animator>();
-        actor.transform.rotation=Quaternion.Euler(0,165,0);
+        actor.transform.position=Home;
+        actor.transform.rotation=Quaternion.Euler(0,188,0);
+        actor.transform.localScale=Vector3.one*baseScale;
+        foreach(var t in actor.GetComponentsInChildren<Transform>())
+        {
+            if(t.name=="head")head=t;
+            if(t.name=="upper_arm.L")armL=t;
+            if(t.name=="upper_arm.R")armR=t;
+            if(t.name=="hand.L")handL=t;
+            if(t.name=="hand.R")handR=t;
+        }
         face=System.Array.Find(actor.GetComponentsInChildren<SkinnedMeshRenderer>(),r=>r.sharedMesh.blendShapeCount>5);
         var mesh=face.sharedMesh;
-        blink=mesh.GetBlendShapeIndex("blink");
-        happy=mesh.GetBlendShapeIndex("happy");
-        left=mesh.GetBlendShapeIndex("lookleft");
-        right=mesh.GetBlendShapeIndex("lookRight");
-        up=mesh.GetBlendShapeIndex("lookup");
-        down=mesh.GetBlendShapeIndex("lookDown");
-        nextBlink=Time.time+1.7f;
-        nextMove=Time.time+9;
+        blink=mesh.GetBlendShapeIndex("blink");happy=mesh.GetBlendShapeIndex("happy");
+        left=mesh.GetBlendShapeIndex("lookleft");right=mesh.GetBlendShapeIndex("lookRight");
+        up=mesh.GetBlendShapeIndex("lookup");down=mesh.GetBlendShapeIndex("lookDown");
+        mouth=mesh.GetBlendShapeIndex("oh");
+        nextBlink=Time.time+1.7f;nextMove=Time.time+13;nextSave=Time.time+30;
+        SetShadow(0);
     }
 #if UNITY_EDITOR
     public void Pose(string state,float time)
@@ -103,29 +160,135 @@ public class FishRoom : MonoBehaviour
         SetShadow(state=="Jump"?1:0);
     }
 #endif
+    void Save()
+    {
+        if(Life==null||Checking)return;
+        Life.Advance(PetLife.Now);
+        Life.activity=Activity;
+        SaveError=!Life.Save(path);
+        nextSave=Time.time+30;
+    }
+    void OnApplicationPause(bool value)
+    {
+        paused=value;
+        if(value) Save();
+        else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio)Catch();}
+    }
+    void OnApplicationQuit()=>Save();
+    void Say(string s,float seconds=2.6f){Message=s;MessageEnd=Time.time+seconds;}
+    void HideProps()
+    {
+        Room.book.gameObject.SetActive(false); Room.band.gameObject.SetActive(false);
+        Room.cake.gameObject.SetActive(false);Room.pudding.gameObject.SetActive(false);
+    }
     void Play(string state,float seconds)
     {
+        HideProps();
         reference=false;
-        introEnd=0;
-        actor.speed=1;
-        Activity=state;
-        elapsed=0;
-        duration=seconds;
-        actor.CrossFadeInFixedTime(state,.14f,0,0);
-        nextMove=Time.time+seconds+Random.Range(8f,15f);
+        actor.speed=1; Activity=state;elapsed=0;duration=seconds;
+        string clip=(state=="Jump"||state=="Walk"||state=="Stomp")?state:"Idle";
+        actor.CrossFadeInFixedTime(clip,.14f,0,0);
+        nextMove=Time.time+seconds+Random.Range(11f,18f);
         petTime=0;
+        Room.screen.gameObject.SetActive(state=="Game");
+        Room.fish.gameObject.SetActive(state=="Game");
+        Room.prize.gameObject.SetActive(state=="Game"&&!solo);
+        Room.book.gameObject.SetActive(state=="Read");
+        Room.band.gameObject.SetActive(state=="Caught");
+        if(state=="Eat"||state=="Caught")(dessert?Room.pudding:Room.cake).gameObject.SetActive(true);
     }
-    void Walk(float x)
+    void Walk(Vector3 dest,string then="Idle")
     {
-        float limit=Mathf.Min(.29f,View.orthographicSize*View.aspect-.412f);
-        from=actor.transform.position;
-        to=new Vector3(Mathf.Clamp(x,-limit,limit),0,0);
-        if(Mathf.Abs(from.x-to.x)<.035f) return;
-        Play("Walk",Mathf.Max(.52f,Mathf.Abs(to.x-from.x)/.26f));
+        from=PetPosition;to=dest;arrival=then;
+        float distance=Vector3.Distance(from,to);
+        if(distance<.015f){Arrive();return;}
+        Play("Walk",Mathf.Max(.45f,distance/.58f));
+        actor.speed=1.42f;
+    }
+    void Arrive()
+    {
+        actor.transform.position=to;
+        switch(arrival)
+        {
+            case "Bed":
+                from=BedFront;to=Feet;Play("Climb",.7f);break;
+            case "Read":
+                Play("Read",7);Say("这一页写的，居然是鲸鱼！");break;
+            case "Game":
+                stars=0;starReady=0;
+                Play("Game",solo?6:9);
+                Say(solo?"看好了，这次一定能过关！":"星星亮起时点电脑，帮我收集三颗！",4);break;
+            case "Home":Play("Idle",0);break;
+            default:Play("Idle",0);break;
+        }
+    }
+    void Wake()
+    {
+        from=PetPosition;to=BedFront;Play("Wake",.65f);
+        Say("再睡五分钟嘛……",2);
+    }
+    void Catch()
+    {
+        dessert=false;
+        actor.transform.position=Home;
+        Play("Caught",8);
+        Say("咦？你怎么回来了……",5);
+    }
+    void Explain()
+    {
+        Life.caught=false;
+        Life.Feel("心虚",45);
+        Say("我在检查食品安全！",3);
+        Play("Idle",0);petTime=1.25f;Save();
+    }
+    public void Feed(bool sweet)
+    {
+        if(InStudio)return;
+        if(Activity=="Caught")Explain();
+        if(Activity=="Eat")return;
+        if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"){Say("睡醒了再吃吧。");return;}
+        Life.Advance(PetLife.Now);
+        bool grumpy=Life.Feeling=="生闷气"||Life.Feeling=="气鼓鼓";
+        if(!Life.Feed(sweet)){Say("肚子圆滚滚，真的吃不下啦！");return;}
+        dessert=sweet;
+        Play("Eat",2.45f);
+        Say(sweet?(grumpy?"布丁！刚才的事就算了。":"焦糖那层要留到最后吃！"):"唔，鱼饼要趁热吃！",2.4f);
+        Save();
+    }
+    public void ToggleNight()
+    {
+        Life.night=!Life.night;
+        Lighting();
+        Say(Life.night?"开盏小灯，看星星吧。":"早安，小鱼！",2);
+        Save();
+    }
+    void Visit(string kind,bool autonomous=false)
+    {
+        solo=autonomous;
+        if(kind=="Bed"){Say("枕头在叫我了……",2);Walk(BedFront,"Bed");}
+        else Walk(StudySpot,kind);
+    }
+    void ChooseActivity()
+    {
+        if(Life.caught){Catch();return;}
+        if(Life.energy<22||(Life.night&&autoIndex%3==0)){autoIndex++;Visit("Bed");return;}
+        if(Life.fullness<25&&autoIndex%2==0)
+        {
+            autoIndex++;Say("有谁看见我的鱼饼了吗？");
+            Walk(Home+Vector3.right*.4f);return;
+        }
+        switch(autoIndex++%5)
+        {
+            case 0:Walk(Home+Vector3.right*(PetPosition.x>0?-.36f:.36f));break;
+            case 1:Visit("Read");break;
+            case 2:Visit("Game",true);break;
+            case 3:Play("Jump",2);break;
+            default:Visit("Bed");break;
+        }
     }
     Vector2 Offset(Vector2 pixel)
     {
-        Vector3 origin=View.WorldToScreenPoint(actor.transform.position);
+        Vector3 origin=View.WorldToScreenPoint(PetPosition);
         return (pixel-new Vector2(origin.x,origin.y))*(2*View.orthographicSize/View.pixelHeight);
     }
     void Look(Vector2 pixel)
@@ -134,103 +297,224 @@ public class FishRoom : MonoBehaviour
         targetGaze=Vector2.ClampMagnitude((offset-Vector2.up*.6f)*2,1);
         lookUntil=Time.time+.85f;
     }
+    bool Hit(Vector2 p,Vector3 at,float w,float h)
+    {
+        Vector2 d=(p-(Vector2)View.WorldToScreenPoint(at))*(2*View.orthographicSize/View.pixelHeight);
+        return Mathf.Abs(d.x)<w*.5f&&Mathf.Abs(d.y)<h*.5f;
+    }
     public void Tap(Vector2 pixel)
     {
         if(reference)Play("Idle",0);
-        if(Time.time-lastTap<.16f || Activity=="Jump" || Activity=="Stomp")return;
-        Look(pixel);
-        var offset=Offset(pixel);
+        if(Time.time-lastTap<.16f)return;
         var gap=Time.time-lastTap;
-        lastTap=Time.time;
-        nextMove=Time.time+10;
-        if(offset.y>.985f) {Play("Jump",2);return;}
-        if(Mathf.Abs(offset.x)>.36f || offset.y<-.02f)
+        lastTap=Time.time;nextMove=Time.time+14;
+        Life.lastTouch=Life.clock;
+        if(!InStudio)
         {
-            Walk(actor.transform.position.x+offset.x);
+            if(Activity=="Caught"){Explain();return;}
+            if(Hit(pixel,Harbor.Lamp,.26f,.34f)){ToggleNight();return;}
+            if(Activity=="Sleep"){Wake();return;}
+            if(Activity=="Climb"||Activity=="Wake")return;
+            if(Hit(pixel,Harbor.PC,.64f,.42f))
+            {
+                if(Activity!="Game"){Visit("Game");return;}
+                if(solo){solo=false;duration=elapsed+9;Say("星星亮起时点电脑，帮我收集三颗！");return;}
+                if(elapsed>=starReady&&stars<3)
+                {
+                    stars++;starReady=elapsed+.73f;
+                    Say(stars==3?"三颗全拿到啦！":$"接到了！  {stars} / 3",1.2f);
+                    if(stars==3)duration=elapsed+.6f;
+                }
+                return;
+            }
+            if(Hit(pixel,Harbor.Desk,.99f,.41f)){Visit("Read");return;}
+            if(Hit(pixel,Harbor.Bed,1.15f,.65f)){Visit("Bed");return;}
+            if(Hit(pixel,Harbor.Window,.72f,.67f)){Play("Jump",2);return;}
+        }
+        if(Activity=="Jump"||Activity=="Stomp"||Activity=="Eat")return;
+        Look(pixel);
+        var delta=Offset(pixel);
+        float scale=actor.transform.localScale.x;
+        if(InStudio && delta.y>.985f){Play("Jump",2);return;}
+        if(Mathf.Abs(delta.x)>.354f*scale||delta.y<-.02f||delta.y>scale)
+        {
+            if(!InStudio && delta.y>.99f*scale)return;
+            float limit=InStudio?.12f:.6f;
+            Walk(new Vector3(Mathf.Clamp(PetPosition.x+delta.x,-limit,limit),0,InStudio?0:Home.z));
             return;
         }
-        if(offset.y<.43f){Play("Stomp",5);return;}
-        if(Activity=="Walk")Play("Idle",0);
+        if(delta.y<.43f*scale){Play("Stomp",5);Life.Feel("气鼓鼓",35);Save();return;}
+        if(Activity!="Idle") Play("Idle",0);
         pats=gap<1.3f?pats+1:1;
-        if(pats>=3){Play("Stomp",5);pats=0;}
-        else petTime=1.25f;
+        if(pats>=3){Play("Stomp",5);pats=0;Life.Feel("气鼓鼓",35);Say("哼，头发都被揉乱了！");}
+        else {petTime=1.25f;Life.Feel("开心",60);Say(pats==1?"嘿嘿，好舒服。":"再摸一次就要生气了哦。",1.7f);}
+        Save();
     }
     void HoldPose()
     {
-        actor.transform.position=Vector3.zero;
-        Play("Stomp",5);
-        actor.speed=0;
-        actor.Play("Stomp",0,0);
-        reference=true;
-        backdrop.SetFloat("_Hearts",2);
-        SetShadow(0);
+        ShowStudio(true);Play("Stomp",5);actor.speed=0;actor.Play("Stomp",0,0);
+        reference=true;backdrop.SetFloat("_Hearts",2);SetShadow(0);
     }
     void Update()
     {
+        if(paused)return;
         FitScreen();
-        if(introEnd>0 && Time.time>=introEnd)Play("Idle",0);
-        if(Input.GetKeyDown(KeyCode.B))
+        Life.Advance(PetLife.Now);
+        if(Time.time>=nextSave)Save();
+        if(!InStudio&&Life.caught&&Activity!="Caught")Catch();
+        if(Input.GetKeyDown(KeyCode.B))ShowStudio(!InStudio);
+        if(Input.GetKeyDown(KeyCode.R))HoldPose();
+        if(!HistoryOpen&&(Input.GetKeyDown(KeyCode.Space)||Input.GetKeyDown(KeyCode.J)))
         {
-            if(reference)Play("Idle",0);
-            ShowStudio(!studio.activeSelf);
+            if(!InStudio)actor.transform.position=Home;
+            Play(Input.GetKeyDown(KeyCode.J)?"Jump":"Stomp",Input.GetKeyDown(KeyCode.J)?2:5);
         }
-        if(Input.GetKeyDown(KeyCode.R))
-        {
-            ShowStudio(true);
-            HoldPose();
-        }
-        if(Input.GetKeyDown(KeyCode.Space))Play("Stomp",5);
-        if(Input.GetKeyDown(KeyCode.J))Play("Jump",2);
-        if(Input.GetKeyDown(KeyCode.Escape))Application.Quit();
+        if(Input.GetKeyDown(KeyCode.Escape)){if(HistoryOpen)HistoryOpen=false;else Application.Quit();}
         if(Input.touchCount>0)
         {
-            var touch=Input.GetTouch(0);
-            if(touch.phase==TouchPhase.Began)Tap(touch.position);
-            else Look(touch.position);
+            var t=Input.GetTouch(0);
+            Pointer(t.position,t.phase==TouchPhase.Began);
         }
-        else if(Input.GetMouseButtonDown(0))Tap(MousePixel());
-        else if(Input.GetMouseButton(0))Look(MousePixel());
+        else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
         if(reference)return;
         elapsed+=Time.deltaTime;
+        float p=Progress;
         backdrop.SetFloat("_Hearts",Activity=="Stomp"?(elapsed<.5f?2:1):0);
-        float heading=studio.activeSelf?195.47f:165;
-        if(Activity=="Walk")
+        float heading=InStudio?195.47f:188;
+        float roll=0,air=0,scale=baseScale;
+        if(!InStudio)scale=Mathf.Lerp(baseScale,.93f,Mathf.InverseLerp(Home.z,.15f,PetPosition.z));
+        switch(Activity)
         {
-            float t=Mathf.Clamp01(elapsed/duration);
-            actor.transform.position=Vector3.Lerp(from,to,t);
-            heading=to.x>from.x?144:216;
+            case "Walk":
+                actor.transform.position=Vector3.Lerp(from,to,p);
+                var d=to-from;
+                heading=d.z>.4f?Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg:d.x>0?133:227;
+                if(p>=1)Arrive();
+                break;
+            case "Climb":case "Wake":
+                bool sleep=Activity=="Climb";
+                float u=Mathf.SmoothStep(0,1,p);
+                float angle=sleep?u:1-u;
+                air=Mathf.Sin(p*Mathf.PI);
+                actor.transform.position=Vector3.Lerp(from,to,u)+Vector3.up*.235f*air;
+                roll=77*angle;
+                scale=Mathf.Lerp(.93f,.83f,angle);
+                if(p>=1)
+                {
+                    if(sleep){Play("Sleep",12);Save();}
+                    else Walk(Home,"Home");
+                }
+                break;
+            case "Sleep":
+                roll=77+1.4f*Mathf.Sin(elapsed*1.95f);scale=.83f;
+                if(p>=1){Life.Finish("Sleep");Wake();Save();}
+                break;
+            case "Read":
+                heading=197;
+                Room.book.localPosition=PetPosition+new Vector3(-.055f,.327f+.009f*Mathf.Sin(3*elapsed),-.171f);
+                Room.book.localRotation=Quaternion.Euler(-29,18,4*Mathf.Sin(3*elapsed));
+                if(p>=1){Life.Finish("Read");Say("结局居然是个梦！");Walk(Home);Save();}
+                break;
+            case "Game":
+                heading=25;
+                Room.fish.localPosition=new Vector3(.605f+.134f*Mathf.Sin(elapsed*3),.734f+.04f*Mathf.Cos(elapsed*7),1.13f);
+                Room.prize.gameObject.SetActive(!solo&&elapsed>=starReady&&stars<3);
+                Room.prize.localPosition=new Vector3(.615f+.161f*Mathf.Cos(stars*2.5f),.809f+.027f*Mathf.Sin(elapsed*5),1.048f);
+                if(p>=1)
+                {
+                    bool won=solo?Random.value<.5f:stars==3;
+                    Life.Finish("Game",won);
+                    Say(won?"赢了！这才是我的实力！":"再来一局！刚才手滑了。",2);
+                    Play(won?"Jump":"Stomp",won?2:5);Save();
+                }
+                break;
+            case "Caught":case "Eat":
+                Bite();
+                if(p>=1)
+                {
+                    if(Activity=="Caught")Explain();
+                    else {Play("Idle",0);petTime=1;}
+                }
+                break;
+            case "Idle":
+                if(Time.time>=nextMove&&!InStudio&&!HistoryOpen)ChooseActivity();
+                break;
+            default:
+                if(Activity=="Jump")air=Mathf.Clamp01(1-Mathf.Pow((elapsed*24-22)/8,2));
+                if(p>=1)
+                {
+                    if(!InStudio&&PetPosition.z>-.1f)Walk(Home);
+                    else Play("Idle",0);
+                }
+                break;
         }
-        if(Activity!="Idle" && elapsed>=duration)Play("Idle",0);
-        if(Activity=="Idle" && Time.time>=nextMove)
-            Walk(actor.transform.position.x>0?-.1f:.1f);
-        actor.transform.rotation=Quaternion.RotateTowards(actor.transform.rotation,Quaternion.Euler(0,heading,0),Time.deltaTime*305);
-        float air=Activity=="Jump"?Mathf.Clamp01(1-Mathf.Pow((elapsed*24-22)/8,2)):0;
+        actor.transform.localScale=Vector3.one*scale;
+        var desired=Quaternion.Euler(0,0,roll)*Quaternion.Euler(0,heading,0);
+        actor.transform.rotation=Quaternion.RotateTowards(actor.transform.rotation,desired,Time.deltaTime*370);
         SetShadow(air);
     }
-    Vector2 MousePixel()
+    void Bite()
     {
-        return new Vector2(Input.mousePosition.x*View.pixelWidth/Screen.width,
-                           Input.mousePosition.y*View.pixelHeight/Screen.height);
+        float t=Activity=="Caught"?elapsed%2.45f:elapsed;
+        float lift=Mathf.SmoothStep(0,1,t*1.8f);
+        var snack=dessert?Room.pudding:Room.cake;
+        float scale=actor.transform.localScale.x;
+        snack.localPosition=PetPosition+scale*new Vector3(-.031f,.245f+.184f*lift+.018f*Mathf.Sin(t*13),-.232f);
+        snack.localScale=Vector3.one*scale*(1-Mathf.SmoothStep(0,1,(t-.85f)/1.53f));
+        Room.band.localPosition=PetPosition+new Vector3(.01f,.825f,-.143f)*scale;
+        Room.band.localScale=Vector3.one*scale;
     }
+    public void Pointer(Vector2 screen,bool pressed)
+    {
+        if(pressed&&!InStudio&&hud.Click(screen))return;
+        var pixel=new Vector2(screen.x*View.pixelWidth/Screen.width,screen.y*View.pixelHeight/Screen.height);
+        if(pressed)Tap(pixel);else Look(pixel);
+    }
+    void OnGUI(){if(hud!=null&&!InStudio)hud.Draw();}
     void SetShadow(float air)
     {
-        if(studio.activeSelf)
+        if(InStudio)
         {
-            var foot=View.transform.InverseTransformPoint(actor.transform.position);
+            var foot=View.transform.InverseTransformPoint(PetPosition);
             backdrop.SetVector("_Foot",new Vector4(foot.x+.015f,foot.y+.003f,air,0));
         }
-        shadow.position=actor.transform.position;
-        shadow.localScale=new Vector3(.51f-.17f*air,.002f,.34f-.11f*air);
+        shadow.position=new Vector3(PetPosition.x,.005f,PetPosition.z);
+        shadow.localScale=new Vector3(1-.37f*air,1,1-.31f*air);
+        shadow.gameObject.SetActive(!InStudio&&PetPosition.y<.3f);
     }
     void LateUpdate()
     {
-        // The stomp clip owns all facial channels during its performance.
         if(Activity=="Stomp")return;
         petTime=Mathf.Max(0,petTime-Time.deltaTime);
         float joy=Mathf.Clamp01(Mathf.Min(petTime,1.25f-petTime)*5);
         if(Activity=="Jump")joy=Mathf.Clamp01(Mathf.Sin(elapsed*Mathf.PI*.5f));
         float close=Mathf.Clamp01(1-Mathf.Abs(Time.time-nextBlink)/.11f);
         if(Time.time>nextBlink+.11f)nextBlink=Time.time+Random.Range(2.4f,5.1f);
+        if(Activity=="Sleep")close=1;
+        if(!InStudio&&head&&Activity=="Idle")
+            head.rotation=Quaternion.AngleAxis(-6-6*portrait,actor.transform.right)*head.rotation;
+        if(Activity=="Read"||Activity=="Game"||Activity=="Eat"||Activity=="Caught")
+        {
+            bool game=Activity=="Game";
+            float wave=Mathf.Sin(elapsed*(game?17:6));
+            if(armL&&armR&&handL&&handR)
+            {
+                bool reading=Activity=="Read";
+                Vector3 focus=game?new Vector3(.55f,.515f,.89f):reading?Room.book.position:(dessert?Room.pudding:Room.cake).position;
+                void Reach(Transform arm,Transform hand)
+                {
+                    float sign=Mathf.Sign(Vector3.Dot(hand.position-PetPosition,actor.transform.right));
+                    Vector3 grip=focus+actor.transform.right*(sign*(reading?.146f:.092f)*actor.transform.localScale.x);
+                    grip+=Vector3.up*(game?wave*sign*.05f:-.027f);
+                    var turn=Quaternion.FromToRotation(hand.position-arm.position,grip-arm.position);
+                    arm.rotation=Quaternion.Slerp(Quaternion.identity,turn,Mathf.Clamp01(elapsed*4))*arm.rotation;
+                }
+                Reach(armL,handL);Reach(armR,handR);
+            }
+            if(head)head.rotation=Quaternion.AngleAxis((game?-7:10)+2*wave,actor.transform.right)*head.rotation;
+        }
+        float chew=Activity=="Eat"||Activity=="Caught"?Mathf.Abs(Mathf.Sin(6.5f*elapsed))*90:0;
+        face.SetBlendShapeWeight(mouth,chew);
         gaze=Vector2.MoveTowards(gaze,Time.time<lookUntil?targetGaze:Vector2.zero,Time.deltaTime*5);
         face.SetBlendShapeWeight(happy,joy*95);
         face.SetBlendShapeWeight(blink,close*100*(1-joy));
@@ -238,6 +522,6 @@ public class FishRoom : MonoBehaviour
         face.SetBlendShapeWeight(left,Mathf.Max(0,gaze.x)*strength);
         face.SetBlendShapeWeight(right,Mathf.Max(0,-gaze.x)*strength);
         face.SetBlendShapeWeight(up,Mathf.Max(0,gaze.y)*strength);
-        face.SetBlendShapeWeight(down,Mathf.Max(0,-gaze.y)*strength);
+        face.SetBlendShapeWeight(down,Activity=="Read"?50:Mathf.Max(0,-gaze.y)*strength);
     }
 }
