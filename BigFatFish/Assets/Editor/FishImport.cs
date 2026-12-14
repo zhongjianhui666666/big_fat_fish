@@ -42,7 +42,9 @@ class FishImport : AssetPostprocessor
     {
         if (!assetPath.StartsWith("Assets/Private/")) return;
         var t = (TextureImporter)assetImporter;
-        t.maxTextureSize = assetPath.EndsWith("head.png") ? 2048 : 1024;
+        t.maxTextureSize = assetPath.EndsWith("head.png") || assetPath.EndsWith("hair.png") ? 2048 : 1024;
+        t.sRGBTexture = !assetPath.EndsWith("headWidth.png");
+        t.textureCompression=TextureImporterCompression.CompressedHQ;
         t.alphaIsTransparency = assetPath.EndsWith("expression.png");
         t.mipmapEnabled = true;
     }

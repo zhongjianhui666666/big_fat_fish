@@ -56,6 +56,7 @@ public static class Prototype
         Object.DestroyImmediate(instance);
         var app=new GameObject("Harbor Room").AddComponent<FishRoom>();
         app.surface=Shader.Find("BigFatFish/Harbor");
+        app.studioShader=Shader.Find("BigFatFish/Studio");
         EditorSceneManager.SaveScene(scene,ScenePath);
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
         PlayerSettings.companyName="BigFatFish";
@@ -74,10 +75,29 @@ public static class Prototype
     {
         var path=Private+name+".mat";
         var m=AssetDatabase.LoadAssetAtPath<Material>(path);
-        if(!m) {m=new Material(Shader.Find("BigFatFish/Harbor"));AssetDatabase.CreateAsset(m,path);}
+        var shader=Shader.Find("BigFatFish/FishToon");
+        if(!m) {m=new Material(shader);AssetDatabase.CreateAsset(m,path);}
+        m.shader=shader;
         m.mainTexture=AssetDatabase.LoadAssetAtPath<Texture2D>(Private+name+".png");
         if(!m.mainTexture) throw new Exception("No texture: "+name);
-        m.SetFloat("_Shade",.13f);
+        var shade=Vector4.one;
+        var ink=new Vector4(.04f,.038f,.075f,1);
+        float width=.00235f;
+        switch(name)
+        {
+            case "hair":shade=new Vector4(.0674f,.1162f,.3406f,1);ink=new Vector4(.013f,.029f,.17f,1);break;
+            case "clothing":shade=new Vector4(.0769f,.0828f,.1753f,1);break;
+            case "body":shade=new Vector4(.2969f,.332f,.5508f,1);break;
+            case "head":
+                shade=new Vector4(.9844f,.7537f,.7537f,1);
+                m.SetTexture("_Mask",AssetDatabase.LoadAssetAtPath<Texture2D>(Private+"headWidth.png"));
+                break;
+            case "expression":width=0;break;
+        }
+        m.SetVector("_Lit",Vector4.one*(name=="head" ? .9844f : 1));
+        m.SetVector("_Shade",shade);
+        m.SetVector("_Ink",ink);
+        m.SetFloat("_Width",width);
         EditorUtility.SetDirty(m);
         return m;
     }
@@ -88,10 +108,11 @@ public static class Prototype
         var room=Object.FindObjectOfType<FishRoom>();
         room.Setup();
         var cam=room.View;
-        var rt=new RenderTexture(540,1080,24){antiAliasing=4};
+        var rt=new RenderTexture(600,696,24){antiAliasing=4};
         cam.targetTexture=rt;
+        room.ShowStudio(true);
         var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
-        foreach(var sample in new[]{("Idle",0f),("Walk",.27f),("Jump",.46f),("Stomp",.35f)})
+        foreach(var sample in new[]{("Reference",0f),("Idle",0f),("Walk",.27f),("Jump",.46f),("Stomp",.35f)})
         {
             room.Pose(sample.Item1,sample.Item2);
             // Batch cameras can render before the next skinning update. Bake the
@@ -121,6 +142,14 @@ public static class Prototype
             image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
             image.Apply();
             File.WriteAllBytes("../build/"+sample.Item1+".png",image.EncodeToPNG());
+            if(sample.Item1=="Reference")
+            {
+                var icon=new Texture2D(256,256,TextureFormat.RGB24,false);
+                icon.ReadPixels(new Rect(172,696-425,256,256),0,0);
+                icon.Apply();
+                File.WriteAllBytes("../build/PreviewIcon.png",icon.EncodeToPNG());
+                Object.DestroyImmediate(icon);
+            }
             RenderTexture.active=null;
         }
         cam.targetTexture=null;
@@ -129,12 +158,26 @@ public static class Prototype
         EditorSceneManager.OpenScene(ScenePath);
     }
     public static void Init(){Prepare();Preview();}
+    [MenuItem("BigFatFish/Build Windows preview")]
+    public static void Windows()
+    {
+        if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
+        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
+        PlayerSettings.defaultScreenWidth=720;
+        PlayerSettings.defaultScreenHeight=828;
+        PlayerSettings.resizableWindow=true;
+        Directory.CreateDirectory("../build/Windows");
+        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/Windows/BigFatFish.exe",
+            BuildTarget.StandaloneWindows64,BuildOptions.None);
+        if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Windows preview failed");
+        Debug.Log("Windows preview built");
+    }
     [MenuItem("BigFatFish/Build Android")]
     public static void Build()
     {
         if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
         Directory.CreateDirectory("../build");
-        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/BigFatFish-0.1.apk",BuildTarget.Android,BuildOptions.None);
+        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/BigFatFish-0.1-Toon.apk",BuildTarget.Android,BuildOptions.None);
         Debug.Log("APK result: "+report.summary.result);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Android build failed");
     }

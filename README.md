@@ -2,6 +2,22 @@
 
 用 Unity 2022.3.62f3c1 打开 `BigFatFish/`，打开 `Assets/Room.unity`，把 Game 视图调为竖屏，按 Play。房间和角色在运行时生成。场景使用内置渲染管线和自定义卡通着色器，无需安装 URP。当前版本的目标是验证 Android 角色表现和触摸，暂未实现喂食、存档、小游戏和 AI。
 
+## Windows 互动预览
+
+桌面上的「大肥鱼 · 互动预览」直接打开本地 `build/Windows/BigFatFish.exe`。保留程序同目录的资源、运行库和 `build/BigFatFish.ico`。程序启动时短暂显示参考姿势，然后进入待机。预览支持鼠标点击。
+
+| 按键 | 功能 |
+|---|---|
+| R | 回到浅蓝背景，定格参考姿势。点击即可恢复互动 |
+| B | 切换浅蓝背景与房间 |
+| 空格 | 从头播放跺脚 |
+| J | 跳跃 |
+| Esc | 退出 |
+
+角色材质使用原贴图和头部描边遮罩，按 Blender 中各自的 MToon 阴影色、光源和阈值近似计算。桌面预览在常用窗口尺寸下以双倍宽高渲染后缩小，手机沿用直接渲染。两端使用同一份角色材质。像素爱心只在预览定格和跺脚时显示。
+
+重建桌面程序前先关闭预览窗口，在 Unity 切换到 Windows x86_64，选择 **BigFatFish → Build Windows preview**。用 `-captureStudio` 启动独立程序可在程序目录保存一张 Studio.png 后退出。
+
 ## 互动
 
 - 点头部会笑。连续快速摸三次会生气，短于 0.16 秒的重复输入会被过滤。
@@ -39,6 +55,6 @@ Invoke-FishEditor 'Prototype.Build' '-quit'
 
 ## Android
 
-在 Unity 菜单选择 **BigFatFish → Build Android**。输出到仓库根目录下的 `build/BigFatFish-0.1.apk`，包名 `com.bigfatfish.pet`，ARM64、IL2CPP、最低 API 26、目标 API 35，使用本机调试签名。此环境的 Android Gradle 插件 7.4.2 对 API 35 会发出兼容性警告。
+在 Unity 菜单选择 **BigFatFish → Build Android**。输出到仓库根目录下的 `build/BigFatFish-0.1-Toon.apk`，包名 `com.bigfatfish.pet`，ARM64、IL2CPP、最低 API 26、目标 API 35，使用本机调试签名。此环境的 Android Gradle 插件 7.4.2 对 API 35 会发出兼容性警告。
 
 真机验收需另测触摸、横竖屏锁定、断网冷启动、切后台再返回、发热和十分钟帧率。编辑器帧率不能代表手机表现。

@@ -12,7 +12,7 @@ head = b.data.objects['head.001'].data.shape_keys
 for name, tex in {
     'body':'Ucupaint body Color', 'head':'head Color.png',
     'clothing':'Ucupaint clothing Color', 'hair':'Ucupaint hair Color',
-    'expression':'bq.png', 'TiePen':'TiPen_Color_Studio.png'
+    'expression':'bq.png', 'TiePen':'TiPen_Color_Studio.png', 'headWidth':'head MD'
 }.items():
     img = b.data.images[tex]
     assert img.packed_file

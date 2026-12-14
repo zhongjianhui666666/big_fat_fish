@@ -122,7 +122,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1967404070
+--- !u!1 &1985512337
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -130,8 +130,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1967404072}
-  - component: {fileID: 1967404071}
+  - component: {fileID: 1985512339}
+  - component: {fileID: 1985512338}
   m_Layer: 0
   m_Name: Harbor Room
   m_TagString: Untagged
@@ -139,26 +139,27 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1967404071
+--- !u!114 &1985512338
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1967404070}
+  m_GameObject: {fileID: 1985512337}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6d3152dda8a2c5b48a82fe539cd607b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   surface: {fileID: 4800000, guid: d56333fa8d26f0f4d8d2848a4f3c29af, type: 3}
---- !u!4 &1967404072
+  studioShader: {fileID: 4800000, guid: dba3d04bcc9c1444584a4ce3f4b50b76, type: 3}
+--- !u!4 &1985512339
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1967404070}
+  m_GameObject: {fileID: 1985512337}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -171,4 +172,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1967404072}
+  - {fileID: 1985512339}
