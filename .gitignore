@@ -1,0 +1,41 @@
+# Local Blender sources and renders (distribution rights pending)
+/*.blend
+/*.blend[0-9]*
+/*.mp4
+/build/
+**/Assets/Private/
+**/Assets/Private.meta
+
+# Unity local state and build output
+**/[Ll]ibrary/
+**/[Tt]emp/
+**/[Oo]bj/
+**/[Ll]ogs/
+**/[Uu]ser[Ss]ettings/
+**/[Bb]uilds/
+**/[Mm]emoryCaptures/
+**/[Rr]ecordings/
+**/.gradle/
+**/.vs/
+**/.idea/
+*.csproj
+*.sln
+*.apk
+*.aab
+*.apks
+*.unitypackage
+
+# Local configuration, credentials and signing material
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.ulf
+local.properties
+key.properties
+keystore.properties
