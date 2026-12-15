@@ -21,7 +21,7 @@ public class DesktopPreview : MonoBehaviour
         output.allowHDR=false;
         output.allowMSAA=false;
         Resize();
-        if(GetComponent<FishRoom>().Checking)StartCoroutine(CabinTour());
+        if(GetComponent<FishRoom>().Checking&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-animationConsole")<0)StartCoroutine(CabinTour());
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-captureStudio")>=0)
             StartCoroutine(Capture());
     }
@@ -119,6 +119,55 @@ public class DesktopPreview : MonoBehaviour
             var dir=System.IO.Path.GetDirectoryName(Application.dataPath);
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir,label+".png"),tex.EncodeToPNG());
             Destroy(tex);
+        }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-deskCheck")>=0){
+            var life=room.Life;
+            Application.runInBackground=true;
+            void Trap(string msg,string stack,LogType type){
+                if(type==LogType.Exception||type==LogType.Error)errors++;
+            }
+            Application.logMessageReceived+=Trap;
+            var bounds=Screen.safeArea;
+            float hudUnit=Mathf.Min(bounds.width/420,bounds.height/475);
+            room.Hud.Click(new Vector2(bounds.center.x+133*hudUnit,bounds.yMin+45*hudUnit));
+            if(room.Hud.Current!=PetHud.Panel.Settings)errors++;
+            room.Hud.Click(new Vector2(bounds.center.x-123*hudUnit,bounds.yMin+322*hudUnit));
+            if(!room.DeskOpen){Debug.LogError("Failed to open animation desk");Application.Quit(1);yield break;}
+            var seen=new System.Collections.Generic.HashSet<Show>();
+            for(int group=0;group<FishRoom.Samples.Length;group++){
+                room.DeskGroup=group;
+                for(int i=0;i<FishRoom.Samples[group].Length;i++){
+                    room.DeskPlay(i);
+                    var sample=room.Selection;
+                    seen.Add(sample.show);
+                    yield return null;
+                    if(room.Performance!=sample.show||room.Activity!=sample.activity||sample.length<=0){
+                        Debug.LogError("Bad sample "+sample.title);errors++;
+                    }
+                }
+            }
+            foreach(Show id in System.Enum.GetValues(typeof(Show)))if(!seen.Contains(id)){Debug.LogError("Missing "+id);errors++;}
+            room.DeskGroup=0;room.DeskPlay(0);
+            yield return Snap("DeskDance","Idle",1.28f);
+            room.DeskPause(true);float time=room.DeskTime;
+            yield return new WaitForSecondsRealtime(.28f);
+            if(room.DeskTime!=time||room.MusicPlaying)errors++;
+            room.DeskPause(false);room.DeskRate(.5f);
+            yield return new WaitForSecondsRealtime(.5f);
+            if(!room.MusicPlaying||room.DeskTime-time>.45f||room.DeskTime-time<.12f)errors++;
+            void Press(float x,float bottom)=>room.Hud.DeskPanel(new Vector2(bounds.center.x+(x-210)*room.DeskUnit,bounds.yMin+bottom*room.DeskUnit));
+            Press(378,137);Press(207,101);Press(62,66);
+            if(room.Rate!=2||room.Performance!=Show.Share)errors++;
+            yield return Snap("DeskMeal","Idle",3.9f);
+            room.DeskGroup=1;room.DeskLoop=true;room.DeskPlay(1);
+            yield return new WaitForSeconds(1.65f);
+            if(room.DeskTime>=1||room.Performance!=Show.Squint||room.MusicPlaying)errors++;
+            room.DeskPause(true);room.DeskExit();
+            if(room.Life!=life||Time.timeScale!=1||room.DeskOpen||room.Performance!=Show.None)errors++;
+            yield return Snap("DeskReturn","Idle",.3f);
+            Application.logMessageReceived-=Trap;
+            Debug.Log($"Console checks failed: {errors}, show IDs: {seen.Count}");
+            Application.Quit(errors==0?0:1);yield break;
         }
         bool acting=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-acting")>=0;
         bool dances=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-dances")>=0;

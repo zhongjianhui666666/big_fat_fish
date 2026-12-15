@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Normalised layout shared by mouse and touch, independent of the desktop render target.
-public sealed class PetHud
+public sealed partial class PetHud
 {
     readonly FishRoom room;
     readonly Font font;
@@ -139,6 +139,7 @@ public sealed class PetHud
             return true;
         }
         float y=Top;
+        if(Current==Panel.Settings&&Hit(42,y+3,104,46)){Close();room.OpenDesk();return true;}
         if(Hit(334,y,52,52)){Close();return true;}
         if(Hit(34,y,52,52)){Back();return true;}
         if(!Hit(32,y,356,Current==Panel.Journal?321:Current==Panel.Settings?255:199)){Close();return true;}
@@ -246,6 +247,8 @@ public sealed class PetHud
         switch(Current)
         {
             case Panel.Settings:
+                Box(46,y+10,96,32,"DBF3F2",12);
+                Text("动画测试台",46,y+10,96,32,13,"16777B",true);
                 Row(y+51,7,"手账","本地互动记录");
                 Row(y+115,6,"DeepSeek",room.Connected?"已填入 · 仅本次":"API Key");
                 Box(48,y+182,130,54,"EAF4FF",14);

@@ -53,6 +53,7 @@ public partial class FishRoom : MonoBehaviour
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-captureStudio")>=0)HoldPose();
 #endif
         FitScreen();
+        if(standaloneDesk){OpenDesk();return;}
         if(!InStudio && Life.caught)Catch();
         else if(!InStudio && Life.activity=="Sleep" && Life.energy<100)
         {
@@ -113,7 +114,8 @@ public partial class FishRoom : MonoBehaviour
     public void Setup()
     {
         var args=System.Environment.GetCommandLineArgs();
-        Checking=System.Array.IndexOf(args,"-petCheck")>=0||System.Array.IndexOf(args,"RoomCheck.Run")>=0
+        standaloneDesk=System.Array.IndexOf(args,"-animationConsole")>=0;
+        Checking=standaloneDesk||System.Array.IndexOf(args,"-petCheck")>=0||System.Array.IndexOf(args,"RoomCheck.Run")>=0
             ||System.Array.IndexOf(args,"-captureStudio")>=0;
         path=Path.Combine(Application.persistentDataPath,Application.isEditor?"pet-editor.json":"pet-v1.json");
         Life=Checking?new PetLife{clock=PetLife.Now}:PetLife.Load(path,PetLife.Now);
@@ -174,7 +176,7 @@ public partial class FishRoom : MonoBehaviour
 #endif
     void Save()
     {
-        if(Life==null||Checking)return;
+        if(Life==null||Checking||DeskOpen)return;
         Life.Advance(PetLife.Now);
         Life.activity=Activity;
         SaveError=!Life.Save(path);
@@ -183,7 +185,7 @@ public partial class FishRoom : MonoBehaviour
     void OnApplicationPause(bool value)
     {
         paused=value;
-        if(danceBox&&danceBox.clip){
+        if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
         if(value){Echo?.Stop();Release(Vector2.zero,true);Save();}
@@ -374,8 +376,10 @@ public partial class FishRoom : MonoBehaviour
     }
     void Update()
     {
-        RestoreAccents();
         if(paused)return;
+        if(DeskOpen){DeskUpdate();return;}
+        RestoreAccents();
+        if(Input.GetKeyDown(KeyCode.F2)){OpenDesk();return;}
         RemoveOffset();
         FitScreen();
         Life.Advance(PetLife.Now);
@@ -397,6 +401,7 @@ public partial class FishRoom : MonoBehaviour
         }
         else if(Input.GetMouseButtonUp(0))Release(Input.mousePosition);
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
+        if(DeskOpen)return;
         // Let one-shot animations finish, but never lose a timed round while browsing.
         Echo.Tick();
         if(reference||(PlayingTogether&&hud.IsOpen))return;
@@ -496,7 +501,10 @@ public partial class FishRoom : MonoBehaviour
         Room.band.localPosition=PetPosition+new Vector3(.01f,.825f,-.143f)*scale;
         Room.band.localScale=Vector3.one*scale;
     }
-    void OnGUI(){if(hud!=null&&!InStudio)hud.Draw();}
+    void OnGUI(){
+        if(DeskOpen){if(Event.current.type==EventType.Repaint)hud.DeskPanel(null);}
+        else if(hud!=null&&!InStudio)hud.Draw();
+    }
     void SetShadow(float air)
     {
         if(InStudio)
@@ -509,6 +517,7 @@ public partial class FishRoom : MonoBehaviour
     }
     void LateUpdate()
     {
+        if(paused||DeskPaused)return;
         if(Activity=="Stomp"||stage.Cue.motion==Motion.Stamp){
             ClearPerformanceFace();
             if(Activity!="Stomp"&&angry>=0)face.SetBlendShapeWeight(angry,100);
