@@ -63,6 +63,7 @@ public partial class FishRoom : MonoBehaviour
         {Life.lastBoo=Life.clock;Perform(Show.Boo);Save();}
         else if(!InStudio && Life.lastTouch==0)Say("摸摸我，或者点点房间里的东西！",4);
     }
+    float danceLens;
     void FitScreen()
     {
         float aspect=View.aspect;
@@ -71,7 +72,9 @@ public partial class FishRoom : MonoBehaviour
         View.orthographicSize=InStudio?Mathf.Max(.673f,.54f/aspect):Mathf.Max(1.5f,(1.328f-.177f*portrait)/aspect);
         if(!InStudio)
         {
-            View.transform.rotation=Quaternion.Euler(20+11*portrait,0,0);
+            danceLens=Mathf.MoveTowards(danceLens,Performance==Show.FinDance||Performance==Show.SpinDance?1:0,Time.deltaTime*1.45f);
+            float angle=Mathf.SmoothStep(20+11*portrait,9,danceLens);
+            View.transform.rotation=Quaternion.Euler(angle,0,0);
             View.transform.position=Vector3.up*(.58f-.15f*portrait)-View.transform.forward*4;
             // Pull the framing toward her chest as the lens moves in. Apply it
             // before input, so a touch is projected through the displayed shot.
@@ -183,6 +186,7 @@ public partial class FishRoom : MonoBehaviour
     void OnApplicationPause(bool value)
     {
         paused=value;
+        if(music&&music.clip){if(value)music.Pause();else music.UnPause();}
         if(value){Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio)Catch();}
     }
@@ -479,7 +483,7 @@ public partial class FishRoom : MonoBehaviour
         if(stage.Cue.motion==Motion.Swivel)
             actor.transform.localScale=new Vector3(1-.42f*stretch,1+stretch,1-.42f*stretch)*scale;
         var desired=Quaternion.Euler(0,0,roll)*Quaternion.Euler(0,heading,0);
-        actor.transform.rotation=Quaternion.RotateTowards(actor.transform.rotation,desired,Time.deltaTime*370);
+        actor.transform.rotation=stage.Cue.motion==Motion.Fins?desired:Quaternion.RotateTowards(actor.transform.rotation,desired,Time.deltaTime*370);
         SetShadow(air);
     }
     void Bite()

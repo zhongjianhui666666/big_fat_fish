@@ -75,6 +75,7 @@ public partial class FishRoom
         clap=Mathf.Lerp(clap,free&&m==Motion.Clap?1:0,k);
         beckon=Mathf.Lerp(beckon,free&&m==Motion.Beckon?1:0,k);
         float watching=m==Motion.Cheek?mirror*11:m==Motion.Fold?-mirror*12:m==Motion.Sniff?Mathf.Sin(t*4)*13:0;
+        if(m==Motion.Fins)watching=dab*34;
         if(free&&m==Motion.Rest)watching=-gaze.x*9;
         headTurn=Mathf.Lerp(headTurn,watching,1-Mathf.Exp(-dt*7));
         if(head)head.rotation=Quaternion.AngleAxis(headTurn,Vector3.up)*head.rotation;
@@ -92,8 +93,8 @@ public partial class FishRoom
                 if(m==Motion.Rub)Move(.052f+.022f*Mathf.Sin(8*t),.29f+side*.018f*Mathf.Cos(8*t),.119f,1);
                 if(m==Motion.Fins||m==Motion.Swivel){
                     if(m==Motion.Fins){
-                        Extend(elbow,.44f*dab);
-                        Extend(hand,.44f*dab);
+                        Extend(elbow,side<0?.34f*dab+.92f*punch:0);
+                        Extend(hand,side<0?.34f*dab+.92f*punch:0);
                     }
                     var goal=DanceHand(side);
                     Move(goal.x,goal.y,goal.z,danceWeight);
@@ -135,7 +136,7 @@ public partial class FishRoom
             Turn(thighR,across,-seat*81-stepR);
             Turn(hemL,across,-seat*35);Turn(hemR,across,-seat*35);
             Turn(apron,across,-seat*32);
-            Turn(tail,across,seat*20+(m==Motion.Fins?back*24:0));
+            Turn(tail,across,seat*20+(m==Motion.Fins?back*14:0));
         }
         Turn(earL,forward,flick+.44f*lag);Turn(earR,forward,-flick+.44f*lag);
         Turn(tuft,forward,lag*.88f+beat*perk*.56f);
