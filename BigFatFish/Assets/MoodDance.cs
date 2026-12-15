@@ -15,45 +15,7 @@ public partial class FishRoom
         joint.localPosition*=1+reach;
     }
     float danceWeight,seat,stepL,stepR,tailBeat,sway,dab,back;
-    float punch,musicTime;
-    AudioSource music;
-    AudioClip finScore,spinScore;
-    internal bool Scored=>music&&music.clip;
-    void BindDanceMusic()
-    {
-        music=gameObject.AddComponent<AudioSource>();
-        music.playOnAwake=false;
-        music.volume=.72f;
-        finScore=Resources.Load<AudioClip>("FinBox");
-        spinScore=Resources.Load<AudioClip>("BubbleWaltz");
-    }
-    void ScoreDance(Show id)
-    {
-        if(!music)return;
-        if(music.clip)music.Stop();
-        music.clip=id==Show.FinDance?finScore:id==Show.SpinDance?spinScore:null;
-        musicTime=0;
-        if(!music.clip)return;
-        music.mute=Life.muted;
-        music.Play();
-#if UNITY_STANDALONE_WIN
-        if(!Life.muted)PreviewTone?.Invoke(music.clip);
-#endif
-    }
-    float MusicDelta()
-    {
-        float dt=Time.deltaTime;
-        if(Scored){
-            music.mute=Life.muted;
-            // Rendered captures mix on a fixed clock. Live performances follow the audio.
-            if(Time.captureFramerate==0&&music.isPlaying){
-                float error=music.timeSamples/(float)music.clip.frequency-musicTime-dt;
-                dt=Mathf.Max(0,dt+error*(Mathf.Abs(error)>.08f?1:.2f));
-            }
-        }
-        musicTime+=dt;
-        return dt;
-    }
+    int dancePulse;
     float stretch;
     Show lastDance;
     float moodReady,danceReady;
@@ -72,7 +34,7 @@ public partial class FishRoom
         Perform(dance);
         danceReady=Time.time+55;
         moodReady=Time.time+24;
-        nextMove=Time.time+Random.Range(21f,27f);
+        nextMove=Time.time+Random.Range(17f,23f);
     }
     internal bool TryMoodIdle()
     {
@@ -109,16 +71,20 @@ public partial class FishRoom
                    ref float bank,ref float bob,float scale)
     {
         bool spin=stage.Cue.motion==Motion.Swivel;
-        float unit=spin?PetShows.SpinBeat:PetShows.FinBeat;
-        float t=Mathf.Max(0,musicTime-unit);
-        float remaining=(spin?24:32)*unit-t;
+        float t=stage.Time+(spin?(stage.Index-1)*2.6f:stage.Index==3?4.92f:stage.Index==2?3.28f:0);
+        float remaining=(spin?7.8f:6.56f)-t;
         danceWeight=Ramp(t,0,.22f)*Ramp(remaining,0,.24f);
-        float beat=t/unit;
+        float beat=t/(spin?.325f:.41f);
+        int pulse=Mathf.FloorToInt(beat+.0001f);
+        if(dancePulse!=pulse){
+            dancePulse=pulse;
+            Sound(pulse%8==0?Chime.Bell:pulse%8==6?Chime.Bright:pulse%4==2?Chime.Chirp:Chime.Pop);
+        }
         float wave=Mathf.Sin(beat*Mathf.PI);
         float hop=wave*wave;
         stepL=stepR=seat=0;
         if(spin){
-            float rev=beat/8;
+            float rev=t/2.6f;
             heading=180-360*rev;
             seat=danceWeight;
             stretch=seat*(hop-.5f)*.3f;
@@ -132,30 +98,24 @@ public partial class FishRoom
             return;
         }
         // Eight rocking steps, four back-facing tail flicks, four diagonal hits.
-        float q=beat%16;
-        float pivot=Ramp(q,7.65f,8.16f),cross=Ramp(q,11.53f,12.22f),finish=Ramp(q,15.64f,16);
-        back=pivot-cross;
-        dab=cross-finish;
-        float front=1-back-dab;
-        // Hold each accent briefly before transferring weight to the opposite foot.
-        sway=Mathf.SmoothStep(-1,1,.5f+.65f*Mathf.Sin((q-.29f)*Mathf.PI))*danceWeight;
-        float snap=Mathf.SmoothStep(0,1,.5f+.72f*Mathf.Cos((q-.16f)*Mathf.PI));
-        punch=snap*dab;
-        heading=180+153*pivot+140*cross+67*finish+front*9*sway-10*punch;
-        bank=front*16*sway+back*(6-6*sway)-dab*9-8*punch;
-        headZ=front*2*sway+dab*6;
-        pitch=back*11-dab*6+front*6;
-        pos.x+=scale*(front*.03f*sway+.032f*dab+.022f*back*sway);
-        bob=scale*(.015f*(1-sway*sway)*front+.034f*back*snap+.022f*punch);
-        stepL=front*40*Mathf.Max(0,sway);stepR=front*40*Mathf.Max(0,-sway);
-        tailBeat=front*36*sway+back*(-52+45*snap)-dab*29;
+        sway=wave*danceWeight;
+        back=Ramp(beat,7.45f,8.8f)-Ramp(beat,11.3f,12.55f);
+        dab=Ramp(beat,11.6f,12.45f)*danceWeight;
+        heading=180+184*back+360*Ramp(beat,11.3f,12.55f)-42*dab+9*sway;
+        bank=16*sway-dab*10;
+        headZ=-sway*4+dab*6;
+        pitch=back*10-dab*9;
+        pos.x-=scale*(.064f*sway-.035f*dab);
+        bob=scale*(.011f*hop+.043f*back*hop);
+        stepL=22*Mathf.Max(0,sway);stepR=22*Mathf.Max(0,-sway);
+        tailBeat=28*sway;
     }
     Vector3 DanceHand(float side)
     {
         if(stage.Cue.motion==Motion.Swivel)return new Vector3(.158f,.235f+.076f*sway,.045f);
-        var fin=new Vector3(.263f,.405f+.027f*side*sway,.044f);
-        var hit=side>0?new Vector3(.159f,.298f,-.048f):
-            new Vector3(.097f,.315f+.378f*punch,.224f);
-        return Vector3.Lerp(Vector3.Lerp(fin,new Vector3(.16f,.29f,.07f),back),hit,dab);
+        var fin=new Vector3(.265f,.408f+.014f*side*sway,.018f);
+        var hit=side>0?new Vector3(.205f,.492f+.097f*sway,.188f):
+            new Vector3(.076f,.499f+.097f*sway,.236f);
+        return Vector3.Lerp(fin,hit,dab);
     }
 }

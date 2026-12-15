@@ -33,17 +33,15 @@ public readonly struct Beat
 }
 public static class PetShows
 {
-    public const float FinBeat=.416f, SpinBeat=.325f;
     static Beat B(float s,Motion m,Look f=Neutral,string mark=null,Chime sound=Chime.Quiet,string line=null,float z=0,Item item=Item.Empty)
         =>new Beat(s,m,f,mark,sound,line,z,item);
     static readonly Dictionary<Show,Beat[]> scores=new Dictionary<Show,Beat[]>{
-        {FinDance,new[]{B(FinBeat,Gather,Focus,"♪"),
-            B(8*FinBeat,Fins,Neutral,z:.245f),B(4*FinBeat,Fins,Shut,z:.245f),B(4*FinBeat,Fins,Focus,z:.245f),
-            B(8*FinBeat,Fins,Warm,z:.245f),B(4*FinBeat,Fins,Shut,z:.245f),B(4*FinBeat,Fins,Wink,z:.245f),
-            B(2*FinBeat,Fold,Mischief,"★")}},
-        {SpinDance,new[]{B(SpinBeat,Duck,Focus,"♪"),
-            B(8*SpinBeat,Swivel,Smile,z:.21f),B(8*SpinBeat,Swivel,Beam,z:.21f),B(8*SpinBeat,Swivel,OpenSmile,z:.21f),
-            B(SpinBeat,Wobble,Wonder,"?"),B(2*SpinBeat,Cheek,Wink)}},
+        {FinDance,new[]{B(.42f,Gather,Mischief,"♪",Chime.Chirp),
+            B(3.28f,Fins,Warm,z:.11f),B(1.64f,Fins,Shut,z:.11f),B(1.64f,Fins,Wink,z:.11f),
+            B(.72f,Fold,Mischief,"★",Chime.Bright)}},
+        {SpinDance,new[]{B(.48f,Duck,Focus,"♪",Chime.Bell),
+            B(2.6f,Swivel,Smile,z:.12f),B(2.6f,Swivel,Beam,z:.12f),B(2.6f,Swivel,OpenSmile,z:.12f),
+            B(.46f,Wobble,Wonder,"?",Chime.Pop),B(.8f,Cheek,Wink)}},
         {Crumb,new[]{B(.91f,Sniff,Focus),B(.6f,Reach,Wonder,"!",Chime.Pop),B(.57f,Gather,Chew),
             B(.85f,Tilt,Doubt,"?"),B(.84f,Rub,Pout,"…",Chime.Low)}},
         {Snooze,new[]{B(.84f,Yawn,Sleepy),B(1.26f,Cheek,Shut,"Z"),B(.52f,Duck,Shut),
