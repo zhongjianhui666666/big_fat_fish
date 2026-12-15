@@ -7,9 +7,11 @@ using static Show;
 // Immutable scores. A beat's channels start together and fade into the next pose.
 public enum Show { None, Curious, Squint, Huffy, Pat, Purr, Tickled, Spin, Cross, Hide, Boo, Retort,
     Search, Raid, Alibi, Draw, Stretch, Nod, Hum, Hello, Proud, Laugh, Shock, Sulk, Refuse, Even, Think,
-    Cheers, Gasp, Reconcile, Snack, Held, Land, Talking, Leap, HappyDance, Share, Gift, Bashful }
+    Cheers, Gasp, Reconcile, Snack, Held, Land, Talking, Leap, HappyDance, Share, Gift, Bashful,
+    FinDance, SpinDance, Crumb, Snooze, Bluff, Detective, Belly, Pep }
 public enum Motion { Rest, Tilt, Fold, Wave, Shield, Shrug, Reach, Wobble, Bounce, Duck, Run, Vanish,
-    Peek, Pounce, Sniff, Sneak, Bite, Stash, Sketch, Display, Yawn, Shimmy, Lift, Drop, Clap, Stamp, Spring, Gather, Cheek, Present, Nest, Beckon }
+    Peek, Pounce, Sniff, Sneak, Bite, Stash, Sketch, Display, Yawn, Shimmy, Lift, Drop, Clap, Stamp, Spring, Gather, Cheek, Present, Nest, Beckon,
+    Fins, Swivel, Rub }
 public enum Look { Neutral, Wonder, Glare, Sleepy, Smile, Wink, Hurt, Shut, Chew, Talk, Warm, OpenSmile, Beam, Doubt, Pout, Focus, Mischief }
 public enum Item { Empty, Crumbs, Ribbon, Pad, Food, Rice }
 public enum Chime { Quiet, Pop, Chirp, Low, Bright, Splash, Crunch, Brush, Bell }
@@ -34,6 +36,22 @@ public static class PetShows
     static Beat B(float s,Motion m,Look f=Neutral,string mark=null,Chime sound=Chime.Quiet,string line=null,float z=0,Item item=Item.Empty)
         =>new Beat(s,m,f,mark,sound,line,z,item);
     static readonly Dictionary<Show,Beat[]> scores=new Dictionary<Show,Beat[]>{
+        {FinDance,new[]{B(.42f,Gather,Mischief,"♪",Chime.Chirp),
+            B(3.28f,Fins,Warm,z:.11f),B(1.64f,Fins,Shut,z:.11f),B(1.64f,Fins,Wink,z:.11f),
+            B(.72f,Fold,Mischief,"★",Chime.Bright)}},
+        {SpinDance,new[]{B(.48f,Duck,Focus,"♪",Chime.Bell),
+            B(2.6f,Swivel,Smile,z:.12f),B(2.6f,Swivel,Beam,z:.12f),B(2.6f,Swivel,OpenSmile,z:.12f),
+            B(.46f,Wobble,Wonder,"?",Chime.Pop),B(.8f,Cheek,Wink)}},
+        {Crumb,new[]{B(.91f,Sniff,Focus),B(.6f,Reach,Wonder,"!",Chime.Pop),B(.57f,Gather,Chew),
+            B(.85f,Tilt,Doubt,"?"),B(.84f,Rub,Pout,"…",Chime.Low)}},
+        {Snooze,new[]{B(.84f,Yawn,Sleepy),B(1.26f,Cheek,Shut,"Z"),B(.52f,Duck,Shut),
+            B(.47f,Shrug,Wonder,"!",Chime.Pop),B(.96f,Fold,Mischief)}},
+        {Bluff,new[]{B(1.14f,Fold,Pout,"…"),B(.64f,Cheek,Doubt),B(.35f,Tilt,Warm),
+            B(.8f,Fold,Glare,"!",Chime.Low)}},
+        {Detective,new[]{B(.74f,Tilt,Focus),B(.67f,Sniff,Doubt),B(.48f,Reach,Wonder,"?",Chime.Pop),
+            B(.82f,Shield,Shut),B(.67f,Cheek,Wink,"♪")}},
+        {Belly,new[]{B(1.72f,Rub,Shut),B(.54f,Shrug,Wonder,"!",Chime.Pop),B(1.06f,Cheek,Warm,"♥")}},
+        {Pep,new[]{B(.62f,Shield,Focus),B(.8f,Shimmy,Mischief),B(.76f,Bounce,Beam,"★",Chime.Chirp),B(.85f,Wave,Wink)}},
         {Share,new[]{B(.48f,Cheek,Doubt,null,Chime.Pop),B(.65f,Nest,Focus,item:Item.Rice),
             B(.76f,Nest,Beam,null,Chime.Bell,z:.18f,item:Item.Rice),
             B(1.27f,Present,OpenSmile,null,Chime.Chirp,"给你留了最大的一口！",.36f,Item.Rice),

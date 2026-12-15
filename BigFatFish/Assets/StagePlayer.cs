@@ -49,6 +49,7 @@ public partial class FishRoom
     }
     void Cue(Beat b)
     {
+        dancePulse=-1;
         Sound(b.sound);
         if(b.line!=null)Say(b.line,Mathf.Max(1.7f,b.seconds));
         if(b.motion==Motion.Stamp||b.motion==Motion.Spring||b.motion==Motion.Run)
@@ -103,6 +104,9 @@ public partial class FishRoom
         float bob=0;
         bool hidden=false;
         switch(m){
+            case Motion.Fins:case Motion.Swivel:
+                DanceStep(ref pos,ref heading,ref headZ,ref pitch,ref bank,ref bob,scale);break;
+            case Motion.Rub:headZ=side*6;pitch=-7+4*w;bank=side*3*w;break;
             case Motion.Gather:headZ=side*(6+2*w);pitch=-1;bank=side*3;break;
             case Motion.Cheek:headZ=side*(9+5*arc);pitch=-4;bank=side*2;break;
             case Motion.Beckon:headZ=side*6;bob=.088f*arc;bank=w*3;break;

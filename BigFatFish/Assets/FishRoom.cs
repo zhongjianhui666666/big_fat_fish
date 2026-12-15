@@ -476,6 +476,8 @@ public partial class FishRoom : MonoBehaviour
         }
         PoseStage(ref heading,ref roll,ref scale,ref air);
         actor.transform.localScale=Vector3.one*scale;
+        if(stage.Cue.motion==Motion.Swivel)
+            actor.transform.localScale=new Vector3(1-.42f*stretch,1+stretch,1-.42f*stretch)*scale;
         var desired=Quaternion.Euler(0,0,roll)*Quaternion.Euler(0,heading,0);
         actor.transform.rotation=Quaternion.RotateTowards(actor.transform.rotation,desired,Time.deltaTime*370);
         SetShadow(air);

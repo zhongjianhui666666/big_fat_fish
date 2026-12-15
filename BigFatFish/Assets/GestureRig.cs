@@ -7,11 +7,15 @@ public partial class FishRoom
     float bowlReach,bowlHeight;
     // Constant animation tracks may be stripped. Restore local rotations before
     // Animator sampling so a procedural offset never becomes next frame's input.
-    readonly Transform[] accents=new Transform[6];
-    readonly Quaternion[] beforeAccent=new Quaternion[6];
+    readonly Transform[] accents=new Transform[16];
+    readonly Quaternion[] beforeAccent=new Quaternion[16];
     int accentCount;
     void RestoreAccents()
     {
+        while(extendedCount>0){
+            int i=--extendedCount;
+            if(extended[i])extended[i].localPosition=originalLengths[i];
+        }
         while(accentCount>0){
             int i=--accentCount;
             if(accents[i])accents[i].localRotation=beforeAccent[i];
@@ -21,6 +25,13 @@ public partial class FishRoom
     {
         foreach(Transform b in actor.GetComponentsInChildren<Transform>()){
             switch(b.name){
+                case "upper_leg.L":thighL=b;break;
+                case "upper_leg.R":thighR=b;break;
+                case "lower_leg.L":kneeL=b;break;
+                case "lower_leg.R":kneeR=b;break;
+                case "Q_QunZi.L":hemL=b;break;
+                case "Q_QunZi.R":hemR=b;break;
+                case "Z_QunZi":apron=b;break;
                 case "lower_arm.L":elbowL=b;break;
                 case "lower_arm.R":elbowR=b;break;
                 case "ErDuo.L":earL=b;break;
@@ -78,6 +89,16 @@ public partial class FishRoom
             }
             float pulse=.5f+.5f*Mathf.Cos(t*15.8f);
             if(free){
+                if(m==Motion.Rub)Move(.052f+.022f*Mathf.Sin(8*t),.29f+side*.018f*Mathf.Cos(8*t),.119f,1);
+                if(m==Motion.Fins||m==Motion.Swivel){
+                    if(m==Motion.Fins){
+                        Extend(elbow,.44f*dab);
+                        Extend(hand,.44f*dab);
+                    }
+                    var goal=DanceHand(side);
+                    Move(goal.x,goal.y,goal.z,danceWeight);
+                    return;
+                }
                 Move(.048f,.37f+.008f*Mathf.Sin(6*t),.102f,gather);
                 Move(.046f+.074f*pulse,.368f+.012f*pulse,.112f,clap);
                 Move(.167f+.028f*Mathf.Sin(t*9+side*.6f),.418f+.03f*Mathf.Sin(t*9+side),.093f,beckon);
@@ -107,12 +128,21 @@ public partial class FishRoom
             part.rotation=Quaternion.AngleAxis(angle,axis)*part.rotation;
         }
         var forward=-actor.transform.forward;
+        if(m==Motion.Fins||m==Motion.Swivel){
+            var across=actor.transform.right;
+            Extend(kneeL,1.06f*seat);Extend(kneeR,1.06f*seat);
+            Turn(thighL,across,-seat*81-stepL);
+            Turn(thighR,across,-seat*81-stepR);
+            Turn(hemL,across,-seat*35);Turn(hemR,across,-seat*35);
+            Turn(apron,across,-seat*32);
+            Turn(tail,across,seat*20+(m==Motion.Fins?back*24:0));
+        }
         Turn(earL,forward,flick+.44f*lag);Turn(earR,forward,-flick+.44f*lag);
         Turn(tuft,forward,lag*.88f+beat*perk*.56f);
         float swing=Mathf.Clamp(.15f*lag,-2f,2f);
         Turn(fringeL,forward,swing);Turn(fringeR,forward,swing);
         float wag=b.face==Look.Beam||b.face==Look.OpenSmile?14:4;
-        Turn(tail,Vector3.up,Mathf.Sin(Time.time*5.8f)*wag+.34f*lag);
+        Turn(tail,Vector3.up,(m==Motion.Fins||m==Motion.Swivel?tailBeat:Mathf.Sin(Time.time*5.8f)*wag)+.34f*lag);
     }
     void PresentBowl(float scale)
     {

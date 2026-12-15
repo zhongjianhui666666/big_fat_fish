@@ -1,0 +1,121 @@
+using UnityEngine;
+
+public partial class FishRoom
+{
+    Transform thighL,thighR,hemL,hemR,apron,kneeL,kneeR;
+    readonly Transform[] extended=new Transform[4];
+    readonly Vector3[] originalLengths=new Vector3[4];
+    int extendedCount;
+    // A little cartoon reach keeps the near sleeve in front of the oversized hair.
+    void Extend(Transform joint,float reach)
+    {
+        if(!joint||reach<=0)return;
+        extended[extendedCount]=joint;
+        originalLengths[extendedCount++]=joint.localPosition;
+        joint.localPosition*=1+reach;
+    }
+    float danceWeight,seat,stepL,stepR,tailBeat,sway,dab,back;
+    int dancePulse;
+    float stretch;
+    Show lastDance;
+    float moodReady,danceReady;
+
+    // The mood badge is a rehearsal shortcut. It never changes the pet's stats.
+    public void RequestDance()
+    {
+        if(Activity!="Idle"||InStudio||Life.caught||pending||
+            (stage.Active&&Performance!=Show.FinDance&&Performance!=Show.SpinDance))return;
+        StartDance(lastDance==Show.FinDance?Show.SpinDance:lastDance==Show.SpinDance?
+            Show.FinDance:Life.Feeling=="超开心"?Show.SpinDance:Show.FinDance);
+    }
+    void StartDance(Show dance)
+    {
+        lastDance=dance;
+        Perform(dance);
+        danceReady=Time.time+55;
+        moodReady=Time.time+24;
+        nextMove=Time.time+Random.Range(17f,23f);
+    }
+    internal bool TryMoodIdle()
+    {
+        string mood=Life.energy<30?"犯困":Life.fullness<25?"肚子饿":Life.Feeling;
+        Show id;
+        switch(mood){
+            case "得意":id=Show.FinDance;break;
+            case "超开心":id=Show.SpinDance;break;
+            case "开心":id=Show.Bashful;break;
+            case "满足":id=Show.Belly;break;
+            case "犯困":id=Show.Snooze;break;
+            case "不满":case "生闷气":case "气鼓鼓":id=Show.Bluff;break;
+            case "肚子饿":id=Show.Crumb;break;
+            case "精神":id=Show.Pep;break;
+            case "心虚":case "好奇":id=Show.Detective;break;
+            default:return false;
+        }
+        if(id==Show.FinDance||id==Show.SpinDance){
+            if(Time.time<danceReady&&id==lastDance)return false;
+            StartDance(id);
+        }else{
+            if(Time.time<moodReady||Life.lastRoutine==id.ToString())return false;
+            Perform(id);
+            moodReady=Time.time+32;
+        }
+        Life.lastRoutine=id.ToString();
+        Save();
+        return true;
+    }
+
+    static float Ramp(float t,float from,float to)=>Mathf.SmoothStep(0,1,(t-from)/(to-from));
+    // Keep the dance phase continuous across the expression changes in PetShows.
+    void DanceStep(ref Vector3 pos,ref float heading,ref float headZ,ref float pitch,
+                   ref float bank,ref float bob,float scale)
+    {
+        bool spin=stage.Cue.motion==Motion.Swivel;
+        float t=stage.Time+(spin?(stage.Index-1)*2.6f:stage.Index==3?4.92f:stage.Index==2?3.28f:0);
+        float remaining=(spin?7.8f:6.56f)-t;
+        danceWeight=Ramp(t,0,.22f)*Ramp(remaining,0,.24f);
+        float beat=t/(spin?.325f:.41f);
+        int pulse=Mathf.FloorToInt(beat+.0001f);
+        if(dancePulse!=pulse){
+            dancePulse=pulse;
+            Sound(pulse%8==0?Chime.Bell:pulse%8==6?Chime.Bright:pulse%4==2?Chime.Chirp:Chime.Pop);
+        }
+        float wave=Mathf.Sin(beat*Mathf.PI);
+        float hop=wave*wave;
+        stepL=stepR=seat=0;
+        if(spin){
+            float rev=t/2.6f;
+            heading=180-360*rev;
+            seat=danceWeight;
+            stretch=seat*(hop-.5f)*.3f;
+            bob=scale*seat*(-.087f+.052f*hop);
+            bank=wave*4;
+            pitch=(7-18*hop)*seat;
+            headZ=-wave*6;
+            stepL=stepR=seat*(hop*8-3);
+            tailBeat=18*wave;
+            sway=hop;
+            return;
+        }
+        // Eight rocking steps, four back-facing tail flicks, four diagonal hits.
+        sway=wave*danceWeight;
+        back=Ramp(beat,7.45f,8.8f)-Ramp(beat,11.3f,12.55f);
+        dab=Ramp(beat,11.6f,12.45f)*danceWeight;
+        heading=180+184*back+360*Ramp(beat,11.3f,12.55f)-42*dab+9*sway;
+        bank=16*sway-dab*10;
+        headZ=-sway*4+dab*6;
+        pitch=back*10-dab*9;
+        pos.x-=scale*(.064f*sway-.035f*dab);
+        bob=scale*(.011f*hop+.043f*back*hop);
+        stepL=22*Mathf.Max(0,sway);stepR=22*Mathf.Max(0,-sway);
+        tailBeat=28*sway;
+    }
+    Vector3 DanceHand(float side)
+    {
+        if(stage.Cue.motion==Motion.Swivel)return new Vector3(.158f,.235f+.076f*sway,.045f);
+        var fin=new Vector3(.265f,.408f+.014f*side*sway,.018f);
+        var hit=side>0?new Vector3(.205f,.492f+.097f*sway,.188f):
+            new Vector3(.076f,.499f+.097f*sway,.236f);
+        return Vector3.Lerp(fin,hit,dab);
+    }
+}

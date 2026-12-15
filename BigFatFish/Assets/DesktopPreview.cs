@@ -121,9 +121,48 @@ public class DesktopPreview : MonoBehaviour
             Destroy(tex);
         }
         bool acting=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-acting")>=0;
-        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&(acting||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0))
+        bool dances=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-dances")>=0;
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&(acting||dances||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0))
             StartCoroutine(Record());
         yield return Snap("Home","Idle",.6f);
+        if(dances){
+            room.Life.Feel("得意",60);
+            if(!room.TryMoodIdle()||room.Performance!=Show.FinDance)errors++;
+            yield return Snap("Fin","Idle",1.31f);
+            yield return Snap("Tail","Idle",2.86f);
+            yield return Snap("Hit","Idle",1.49f);
+            yield return new WaitForSeconds(2.1f);
+            if(room.Performance!=Show.None||room.TryMoodIdle())errors++;
+            room.Life.Feel("超开心",60);
+            var area=Screen.safeArea;
+            float unit=Mathf.Min(area.width/420,area.height/475);
+            Vector2 badge=new Vector2(area.center.x+104*unit,area.yMax-30*unit);
+            room.Pointer(badge,true);room.Release(badge);
+            if(room.Performance!=Show.SpinDance)errors++;
+            yield return Snap("Swivel","Idle",.97f);
+            yield return Snap("Carousel","Idle",1.91f);
+            yield return new WaitForSeconds(6.7f);
+            if(room.Performance!=Show.None)errors++;
+            foreach(var pair in new[]{("满足",Show.Belly),("生闷气",Show.Bluff),("犯困",Show.Snooze)}){
+                room.Life.Feel(pair.Item1,60);
+                room.Perform(pair.Item2);
+                yield return new WaitForSeconds(4.3f);
+                if(room.Performance!=Show.None)errors++;
+            }
+            EndRecording();
+            room.RequestDance();
+            if(room.Performance!=Show.FinDance)errors++;
+            yield return new WaitForSeconds(1);
+            room.RequestDance();
+            if(room.Performance!=Show.SpinDance)errors++;
+            yield return new WaitForSeconds(1);
+            room.Perform(Show.Curious,true);
+            yield return new WaitForSeconds(2.6f);
+            if(room.Performance!=Show.None)errors++;
+            Debug.Log("Dance checks failed: "+errors);
+            Application.Quit(errors>0?1:0);
+            yield break;
+        }
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fringeCheck")>=0){
             var bones=room.GetComponentsInChildren<Transform>();
             var left=System.Array.Find(bones,x=>x.name=="LiuHai.L");

@@ -128,6 +128,7 @@ public partial class FishRoom
         int hour=System.DateTimeOffset.FromUnixTimeSeconds(now).ToLocalTime().Hour;
         bool sleepy=Life.night||hour>=22||hour<7;
         if(Life.energy<22&&now-Life.lastNap>90){Visit("Bed");return;}
+        if(TryMoodIdle())return;
         if(Life.fullness<25&&now-Life.lastSearch>=75){
             Life.lastSearch=now;Perform(Show.Search);Save();return;
         }

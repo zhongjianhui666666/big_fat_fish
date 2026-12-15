@@ -110,7 +110,8 @@ public sealed class PetHud
         if(!IsOpen)
         {
             if(Hit(355,3,59,57)){room.ToggleNight();return true;}
-            return Hit(7,3,143,65)||Hit(273,8,83,49)||Hit(10,Dock,400,68);
+            if(Hit(273,8,83,49)){room.RequestDance();return true;}
+            return Hit(7,3,143,65)||Hit(10,Dock,400,68);
         }
         if(Current==Panel.Feed)
         {
