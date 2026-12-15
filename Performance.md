@@ -50,7 +50,7 @@ MoodDance.cs 在房间准备抽取日常活动时检查心情。精力过低先�
 
 两支舞共享时间轴。FinDance 以 0.41 秒为一步。弹弹舞按 130 BPM 每拍弹一次，准备 2 拍、转 8 圈（每圈 6 拍）、收尾 2 拍，共 24 秒。腿、裙摆、尾巴在 Update 还原，LateUpdate 再叠加。手动点心情可跳过自动冷却，不消耗物品。
 
-弹弹舞的八音盒音轨在本地 Assets/Private/Resources/SpringBox.wav，单声道 22050 Hz。播放时根据音频采样进度校时，素材缺失时按帧时间推进。Windows 预览用 `-petCheck -dances -spring` 检查整曲、切舞与打断，加 `-recordStage` 可按固定帧率录制。音乐素材与角色模型一样独立于代码仓库保存。
+两支舞共用一个音乐播放源。Assets/Private/Resources 下的 GreenFins.wav 对应摆尾舞，SpringBox.wav 对应弹弹舞，均为单声道 22050 Hz。摆尾舞曲按 0.42 秒准备、16 步各 0.41 秒、0.72 秒收尾编排，总长 7.7 秒。播放时根据音频采样进度校时，素材缺失时按帧时间推进。Windows 预览用 `-petCheck -dances -fin` 或 `-petCheck -dances -spring` 检查整曲、切舞与打断，加 `-recordStage` 可按固定帧率录制。音乐素材与角色模型一样独立于代码仓库保存。
 
 空闲时排除上一个日常活动，再按权重抽取。晚间或手动夜景更容易犯困，刚被抚摸更容易打招呼。低精力优先休息，饱食低于 25 时优先找吃的。饱食归零时沿用原有 12 小时偷吃冷却，不会重复结算离线奖励。
 

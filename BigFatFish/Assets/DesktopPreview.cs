@@ -135,7 +135,8 @@ public class DesktopPreview : MonoBehaviour
             if(room.Performance!=Show.None||room.MusicPlaying)errors++;
             EndRecording();
             room.RequestDance();
-            if(room.Performance!=Show.FinDance||room.MusicPlaying)errors++;
+            yield return new WaitForSeconds(.2f);
+            if(room.Performance!=Show.FinDance||!room.PlayingFin)errors++;
             room.RequestDance();
             yield return new WaitForSeconds(.25f);
             if(!room.MusicPlaying)errors++;
@@ -149,10 +150,25 @@ public class DesktopPreview : MonoBehaviour
             room.Life.Feel("得意",60);
             if(!room.TryMoodIdle()||room.Performance!=Show.FinDance)errors++;
             yield return Snap("Fin","Idle",1.31f);
+            if(!room.PlayingFin)errors++;
             yield return Snap("Tail","Idle",2.86f);
             yield return Snap("Hit","Idle",1.49f);
             yield return new WaitForSeconds(2.1f);
-            if(room.Performance!=Show.None||room.TryMoodIdle())errors++;
+            if(room.Performance!=Show.None||room.MusicPlaying||room.TryMoodIdle())errors++;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fin")>=0){
+                EndRecording();
+                room.RequestDance();
+                yield return new WaitForSeconds(.3f);
+                if(!room.MusicPlaying||room.PlayingFin)errors++;
+                room.RequestDance();
+                yield return new WaitForSeconds(.3f);
+                if(!room.PlayingFin)errors++;
+                room.Perform(Show.Curious,true);
+                if(room.MusicPlaying)errors++;
+                Debug.Log("Fin checks failed: "+errors);
+                Application.Quit(errors==0?0:1);
+                yield break;
+            }
             room.Life.Feel("超开心",60);
             var area=Screen.safeArea;
             float unit=Mathf.Min(area.width/420,area.height/475);

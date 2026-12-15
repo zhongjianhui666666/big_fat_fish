@@ -19,7 +19,7 @@ public partial class FishRoom
         BindGestures();
         speaker=gameObject.AddComponent<AudioSource>();
         speaker.playOnAwake=false;
-        BindSpringBox();
+        BindDanceBox();
         stage.Enter+=Cue;
         actor.cullingMode=AnimatorCullingMode.AlwaysAnimate;
     }
@@ -50,7 +50,6 @@ public partial class FishRoom
     }
     void Cue(Beat b)
     {
-        dancePulse=-1;
         Sound(b.sound);
         if(b.line!=null)Say(b.line,Mathf.Max(1.7f,b.seconds));
         if(b.motion==Motion.Stamp||b.motion==Motion.Spring||b.motion==Motion.Run)
@@ -63,13 +62,13 @@ public partial class FishRoom
         if(id==Show.None||InStudio)return;
         if(Activity=="Idle")MessageEnd=0;
         mirror=Random.value>.5f?1:-1;
-        SetSpringBox(id==Show.SpinDance);
+        SetDanceBox(id);
         stage.Start(id,interrupt);
         nextMove=Time.time+Random.Range(10f,17f);
     }
     void ResetStage()
     {
-        SetSpringBox(false);
+        SetDanceBox(Show.None);
         if(stage.Active)stage.Stop();
         RemoveOffset();
         Room.pad.gameObject.SetActive(false);
@@ -87,8 +86,8 @@ public partial class FishRoom
     void StageTick()
     {
         if(!stage.Active)return;
-        var done=stage.Tick(Performance==Show.SpinDance?SpringDelta():Time.deltaTime);
-        if(done==Show.SpinDance)SetSpringBox(false);
+        var done=stage.Tick(danceBox.clip?DanceDelta():Time.deltaTime);
+        if(done==Show.SpinDance||done==Show.FinDance)SetDanceBox(Show.None);
         if(done==Show.None)return;
         if(done==Show.Draw){Life.drawings++;Life.Note("画了一只蓝鲸");Save();}
         if(done==Show.Retort||done==Show.Boo||done==Show.Hide)Life.Feel("得意",45);

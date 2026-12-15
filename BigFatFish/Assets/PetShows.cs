@@ -37,9 +37,9 @@ public static class PetShows
     static Beat B(float s,Motion m,Look f=Neutral,string mark=null,Chime sound=Chime.Quiet,string line=null,float z=0,Item item=Item.Empty)
         =>new Beat(s,m,f,mark,sound,line,z,item);
     static readonly Dictionary<Show,Beat[]> scores=new Dictionary<Show,Beat[]>{
-        {FinDance,new[]{B(.42f,Gather,Mischief,"♪",Chime.Chirp),
+        {FinDance,new[]{B(.42f,Gather,Mischief,"♪"),
             B(3.28f,Fins,Warm,z:.11f),B(1.64f,Fins,Shut,z:.11f),B(1.64f,Fins,Wink,z:.11f),
-            B(.72f,Fold,Mischief,"★",Chime.Bright)}},
+            B(.72f,Fold,Mischief,"★")}},
         {SpinDance,new[]{B(2*SpringBeat,Duck,Focus,"♪"),
             B(6*SpringBeat,Swivel,Warm,z:.12f),B(6*SpringBeat,Swivel,Beam,z:.12f),
             B(6*SpringBeat,Swivel,OpenSmile,z:.12f),B(6*SpringBeat,Swivel,Smile,z:.12f),
