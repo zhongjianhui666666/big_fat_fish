@@ -88,7 +88,8 @@ public sealed partial class PetHud
         if(panel==Panel.Memory){longTab=true;confirmClear=false;detail=null;}
         if(Current==Panel.Echo)room.Echo.Stop();
         keyDraft="";invalidKey=false;ChatError=false;
-        if(panel!=Panel.Chat&&panel!=Panel.Key)draft="";
+        if(panel!=Panel.Chat&&panel!=Panel.Key){draft="";ForgetPhoto();}
+        if(panel!=Panel.Chat){visiblePages.Clear();EvictPages();}
         Current=panel;
         opened=Time.unscaledTime;
         page=0;

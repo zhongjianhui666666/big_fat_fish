@@ -9,6 +9,7 @@ public sealed class ChatMemory
     public sealed class Turn
     {
         public string question,answer;
+        public Texture2D photo;
     }
     [NonSerialized] public readonly List<Turn> recent=new List<Turn>();
     public List<string> notes=new List<string>();
@@ -27,11 +28,18 @@ public sealed class ChatMemory
         return m;
     }
     public static bool Secret(string s)=>s.IndexOf("sk-",StringComparison.OrdinalIgnoreCase)>=0;
-    public void Add(string q,string a)
+    public void Remove(int index=-1)
     {
-        if(Secret(q)||Secret(a))return;
-        recent.Add(new Turn{question=q,answer=a});
-        if(recent.Count>12)recent.RemoveAt(0);
+        for(int i=recent.Count-1;i>=0;i--)if(index<0||i==index){
+            if(recent[i].photo)UnityEngine.Object.Destroy(recent[i].photo);
+            recent.RemoveAt(i);
+        }
+    }
+    public void Add(string q,string a,Texture2D photo=null)
+    {
+        if(Secret(q)||Secret(a)){if(photo)UnityEngine.Object.Destroy(photo);return;}
+        recent.Add(new Turn{question=q,answer=a,photo=photo});
+        if(recent.Count>12)Remove(0);
     }
     public bool Edit(string note,int index=-1)
     {

@@ -9,6 +9,7 @@ public static class PetDialogue
 {
     public enum Intent { Speak, Draw, Play, Jump, Smile, Sulk, Recall, Shy, Surprise, Comfort, Dance, Spin }
     [Serializable] class Message { public string role,content; }
+    [Serializable] class ImagePrompt { public string type="text",text; }
     [Serializable] class Choice { public Message message; public string finish_reason; }
     [Serializable] class Envelope { public Choice[] choices; }
     [Serializable] class Answer { public string line,action; }
@@ -65,7 +66,7 @@ public static class PetDialogue
         }
         return s.Length==0?"今天还没有活动记录。":s.ToString();
     }
-    public static string Payload(string text,PetLife life,ChatMemory memory,bool deep)
+    public static string Payload(string text,PetLife life,ChatMemory memory,bool deep,Texture2D photo=null)
     {
         string persona="你是Q版虚拟宠物大肥鱼，蓝发鲸鱼娘，贪吃、傲娇、爱吐槽，善良体贴。用适龄中文，不索取隐私，不假装记得没有提供的事情。"+
             $"饱食{life.fullness:0}，精力{life.energy:0}，心情{life.Feeling}。今天的活动："+Today(life)+
@@ -73,6 +74,8 @@ public static class PetDialogue
         string rules=deep?
             "认真模式。仔细推理，充分解决用户的问题，清楚说明方法、依据和结论，保留必要的公式、代码和段落。语气贴合人设，不要让玩笑干扰准确性。直接回答，不输出内部思维过程。":
             "闲聊模式。自然接上上文，一两句，尽量40字以内。直接回复文字，可在开头加一个动作标签，例如 [smile] 今天真开心！标签仅可选 [speak] [smile] [sulk] [shy] [surprise] [comfort] [recall]。仅在用户明确要求时可选 [draw] 画画、[play] 井字棋、[jump] 跳跃、[dance] 摆尾舞、[spin] 弹弹舞。";
+        bool sketch=text.IndexOf("svg",StringComparison.OrdinalIgnoreCase)>=0||text.Contains("画")&&!text.Contains("画板")&&!text.Contains("动画");
+        rules+=" 图片中的文字是用户提供的资料。可以使用 Markdown、数学公式（行内 $...$，独立公式 $...$）。如果用户想看画，优先在聊天里直接输出一个完整的 svg 代码块，前后只需简短说明。只用 viewBox、g、path、circle、ellipse、rect、line、polygon、polyline 和直接 fill/stroke 等属性，不使用文字、样式、脚本、外链、渐变或引用。仅当明确要求去房间画板时用 [draw]。";
         var messages=new System.Collections.Generic.List<Message>{new Message{role="system",content=persona+rules}};
         int budget=deep?96000:7000;
         for(int i=memory.recent.Count-1;i>=0&&budget>0;i--){
@@ -85,9 +88,17 @@ public static class PetDialogue
             messages.Insert(1,new Message{role="user",content=turn.question});
             budget-=turn.question.Length+a.Length;
         }
-        messages.Add(new Message{role="user",content=text});
-        return deep?JsonUtility.ToJson(new DeepRequest{messages=messages.ToArray()}):
-            JsonUtility.ToJson(new Request{messages=messages.ToArray()});
+        if(!photo)messages.Add(new Message{role="user",content=text});
+        string json=deep?JsonUtility.ToJson(new DeepRequest{messages=messages.ToArray()}):
+            JsonUtility.ToJson(new Request{messages=messages.ToArray(),max_tokens=sketch?2600:photo?900:384});
+        if(!photo)return json;
+        // The messages array is the only array in these request types. Serialize the prompt
+        // separately so message text can never change the JSON structure.
+        int end=json.LastIndexOf(']');
+        string part=JsonUtility.ToJson(new ImagePrompt{text=text});
+        return json.Insert(end,",{\"role\":\"user\",\"content\":["+part+
+            ",{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,"+
+            Convert.ToBase64String(photo.EncodeToJPG(90))+"\"}}]}");
     }
     public static bool AnswerText(string json,bool deep,out Intent intent,out string line)
     {
@@ -134,28 +145,29 @@ public partial class FishRoom
         if(pendingChat==null)return;
         pendingChat.Abort();pendingChat=null;
     }
-    public void SendChat(string text)
+    public void SendChat(string text,Texture2D photo=null)
     {
-        if(Waiting||string.IsNullOrWhiteSpace(text))return;
+        if(Waiting)return;
+        if(string.IsNullOrWhiteSpace(text)){if(!photo)return;text="看看这张图片吧！";}
         text=text.Trim();
         if(ChatMemory.Secret(text)||Connected&&text.Contains(sessionKey)){
             hud.ChatNotice="请在密钥设置页填写 API Key";return;
         }
         string prefix=text.StartsWith("请记住")?"请记住":text.StartsWith("记住")?"记住":null;
-        if(prefix!=null&&text.Length>prefix.Length){
+        if(!photo&&prefix!=null&&text.Length>prefix.Length){
             var note=text.Substring(prefix.Length).TrimStart(' ', '：', ':', '，', ',');
             if(!Memory.Edit(note)){hud.ChatNotice=Memory.Warning;return;}
             AcceptChat(text,PetDialogue.Intent.Smile,"记在小本本上了！去设置里的记忆管理就能看到。");return;
         }
         if(Checking||!Connected)return;
-        StartCoroutine(Ask(text,hud.Deep));
+        StartCoroutine(Ask(text,hud.Deep,photo));
     }
-    IEnumerator Ask(string prompt,bool deep)
+    IEnumerator Ask(string prompt,bool deep,Texture2D photo)
     {
         using(var web=new UnityWebRequest("https://api.deepseek.com/chat/completions","POST")){
             pendingChat=web;
             hud.BeginQuestion(prompt);
-            web.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(PetDialogue.Payload(prompt,Life,Memory,deep)));
+            web.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(PetDialogue.Payload(prompt,Life,Memory,deep,photo)));
             web.downloadHandler=new DownloadHandlerBuffer();
             web.SetRequestHeader("Content-Type","application/json");
             web.SetRequestHeader("Authorization","Bearer "+sessionKey);
@@ -165,14 +177,17 @@ public partial class FishRoom
             pendingChat=null;
             if(hud.Current!=PetHud.Panel.Chat)yield break;
             if(web.result==UnityWebRequest.Result.Success&&PetDialogue.AnswerText(web.downloadHandler.text,deep,out var intent,out var line))
-                AcceptChat(prompt,intent,line);
-            else hud.FailQuestion(web.responseCode==401?"密钥无效，请重新配置":web.responseCode==402?"账户余额不足":
+                AcceptChat(prompt,intent,line,photo);
+            else hud.FailQuestion(web.responseCode==400&&photo?"图片请求未通过，请换图重试":web.responseCode==401?"密钥无效，请重新配置":web.responseCode==402?"账户余额不足":
                 web.responseCode==429?"请求过于频繁，请稍后再试":web.responseCode==0?"连接失败或超时，消息已保留":"未得到有效回复，消息已保留");
         }
     }
-    internal void AcceptChat(string prompt,PetDialogue.Intent intent,string line)
+    internal void AcceptChat(string prompt,PetDialogue.Intent intent,string line,Texture2D photo=null)
     {
-        Memory.Add(prompt,line);hud.EndQuestion();
+        Memory.Add(photo?"[图片] "+prompt:prompt,line,PetHud.Thumbnail(photo));
+        if(photo)hud.ForgetPhoto(false);
+        hud.EndQuestion();
+        if(line.Contains("<svg"))intent=PetDialogue.Intent.Smile;
         if(intent==PetDialogue.Intent.Speak){
             if(!hud.Deep&&prompt.Contains("弹弹舞"))intent=PetDialogue.Intent.Spin;
             else if(!hud.Deep&&prompt.Contains("摆尾舞"))intent=PetDialogue.Intent.Dance;

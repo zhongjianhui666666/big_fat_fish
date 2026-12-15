@@ -176,8 +176,10 @@ public class DesktopPreview : MonoBehaviour
             void Click(float x,float bottom)=>room.Hud.Click(new Vector2(bounds.center.x+(x-210)*u,bounds.yMin+bottom*u));
             bool film=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0;
             if(film){StartCoroutine(Record());yield return new WaitForSeconds(.65f);}
+            room.Memory.Add("准备好了吗？","随时可以！今天要研究什么？");
             Click(133,45);
-            yield return Snap("Rising","Idle",.08f);
+            yield return Snap("JumpGlass","Idle",.19f);
+            yield return Snap("Rising","Idle",.16f);
             yield return Snap("Glass","Idle",.85f);
             var temp=System.IO.Path.Combine(Application.temporaryCachePath,"memory-"+System.Guid.NewGuid()+".json");
             var saved=ChatMemory.Load(temp);
@@ -186,18 +188,65 @@ public class DesktopPreview : MonoBehaviour
             if(!saved.Edit(null)||ChatMemory.Load(temp).notes.Count!=0)errors++;
             System.IO.File.Delete(temp);
             room.SendChat("记住：我喜欢蓝莓布丁");
-            if(room.Memory.notes.Count!=1||room.Memory.recent.Count!=1)errors++;
+            if(room.Memory.notes.Count!=1||room.Memory.recent.Count!=2)errors++;
             if(film)yield return new WaitForSeconds(1.86f);
             room.AcceptChat("你还记得我喜欢什么吗？",PetDialogue.Intent.Shy,"当然是蓝莓布丁！这次我保证不偷吃。");
             yield return Snap("Chatting","Idle",1.25f);
             Click(173,166);
             if(!room.Hud.Deep)errors++;
-            if(film){
-                yield return new WaitForSeconds(.65f);
-                room.AcceptChat("13 × 17 怎么心算？",PetDialogue.Intent.Speak,"把 17 拆成 10 和 7 就好啦。\\n13 × 10 = 130，13 × 7 = 91。\\n合起来是 221！".Replace("\\n","\n"));
-                yield return new WaitForSeconds(2.6f);
-                EndRecording();
+            room.AcceptChat("勾股定理怎么用？",PetDialogue.Intent.Speak,@"### 勾股定理
+两边消去 \(2ab\)，得到
+\[a^2+b^2=c^2\]
+**常见例子**
+- \((3,4,5)\)：\(3^2+4^2=9+16=5^2\)
+- \((5,12,13)\)：\(5^2+12^2=13^2\)
+求斜边：\(c=\sqrt{a^2+b^2}\)
+\[\frac{a+b}{2}\times\pi\]");
+            yield return Snap("Formula","Idle",film?2:.28f);
+            room.AcceptChat("画一只小鲸鱼",PetDialogue.Intent.Smile,"给你画了个正在晒太阳的我！\n\u0060\u0060\u0060svg\n<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 160'><rect width='300' height='160' rx='18' fill='#e3f4ff'/><circle cx='48' cy='37' r='19' fill='#ffd271'/><path fill='#8ed7f4' d='M0 110 Q45 94 90 110 T180 110 T270 110 L300 100 V160 H0 Z'/><path fill='#5088db' d='M60 93 C66 24 159 16 190 81 Q210 108 230 67 Q220 32 200 37 Q231 23 239 49 Q255 22 275 34 Q267 68 242 68 Q215 141 117 133 Q48 128 60 93Z'/><path fill='#ffffff' d='M60 97 Q118 143 218 103 Q180 144 99 132 Q58 125 60 97Z'/><circle cx='94' cy='81' r='6' fill='#26365e'/><circle cx='96' cy='79' r='2' fill='white'/><ellipse cx='108' cy='93' rx='10' ry='5' fill='#ffb2ac'/><path stroke='#448aea' stroke-width='5' stroke-linecap='round' fill='none' d='M123 44 Q113 12 94 18 M123 44 Q128 14 148 17'/></svg>\n\u0060\u0060\u0060");
+            yield return Snap("Sketch","Idle",film?2:.35f);
+            var sample=new Texture2D(72,72,TextureFormat.RGB24,false);
+            for(int x=0;x<72;x++)for(int y=0;y<72;y++)sample.SetPixel(x,y,(x-36)*(x-36)+(y-36)*(y-36)<500?Color.red:Color.white);
+            sample.Apply();
+            var png=sample.EncodeToPNG();
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"circle.png"),png);
+            room.Hud.Attach(png);
+            Destroy(sample);
+            if(!room.Hud.Photo)errors++;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-pickerCheck")>=0){
+                Click(51,125);
+                if(room.Hud.Photo)errors++;
+                Click(51,125);
+                if(!room.Hud.Photo||room.Hud.Photo.width!=72)errors++;
             }
+            string vision=PetDialogue.Payload("只回答图片中图案的形状和颜色。",room.Life,ChatMemory.Load(null),false,room.Hud.Photo);
+            if(!vision.Contains("image_url"))errors++;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"vision.json"),vision);
+            bool replay=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-chatReplay")>=0;
+            if(replay){
+                Click(69,166);
+                string Reply(string name)=>System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),name+"-reply.json"));
+                yield return Snap("Photo","Idle",film?.8f:.15f);
+                if(PetDialogue.AnswerText(Reply("vision"),false,out var face,out var result))
+                    room.AcceptChat("图案是什么形状和颜色？",face,result,room.Hud.Photo);
+                else errors++;
+                yield return Snap("PhotoSent","Idle",film?1.5f:.2f);
+                if(PetDialogue.AnswerText(Reply("whale"),false,out face,out result))
+                    room.AcceptChat("用 SVG 画一条微笑的小蓝鲸",face,result);
+                else errors++;
+                yield return Snap("Whale","Idle",film?1.7f:.4f);
+                Click(173,166);
+            }else if(!film){
+                yield return Snap("Photo","Idle",.15f);
+                room.AcceptChat("这是什么形状？",PetDialogue.Intent.Smile,"红色的圆！",room.Hud.Photo);
+                yield return Snap("PhotoSent","Idle",.15f);
+            }else room.Hud.ForgetPhoto();
+            if(ChatSketch.Render("<svg><script/></svg>")!=null)errors++;
+            int before=room.Memory.recent.Count;
+            Click(210,bounds.height/u-64);
+            if(room.Memory.recent.Count!=before+1)errors++;
+            yield return Snap("Poke","Idle",.45f);
+            if(film){yield return new WaitForSeconds(1.2f);EndRecording();}
             var path=System.IO.Path.GetDirectoryName(Application.dataPath);
             foreach(bool deep in new[]{false,true}){
                 var request=PetDialogue.Payload(deep?"13 × 17 等于多少？再说出我喜欢的甜品。":"我喜欢的甜品是什么？",room.Life,room.Memory,deep);
@@ -205,6 +254,8 @@ public class DesktopPreview : MonoBehaviour
                 System.IO.File.WriteAllText(System.IO.Path.Combine(path,deep?"deep.json":"light.json"),request);
             }
             if(!PetDialogue.AnswerText("{\"choices\":[{\"message\":{\"content\":\"[shy] 好吃！\"}}]}",false,out var action,out var value)||value!="好吃！"||action!=PetDialogue.Intent.Shy)errors++;
+            room.AcceptChat("做个表格",PetDialogue.Intent.Speak,"## 今日观察\n| 项目 | 数量 |\n|---|---|\n| 蓝莓 | 3 颗 |\n> 偷吃一颗。\n```cs\nint left = 3 - 1;\n```" );
+            yield return Snap("Table","Idle",.1f);
             room.AcceptChat("怎么解这道题？",PetDialogue.Intent.Speak,new string('鱼',1250));
             yield return Snap("LongReply","Idle",.38f);
             Click(160,235);room.Hud.ScrollChat(new Vector2(bounds.center.x,bounds.yMin+350*u));

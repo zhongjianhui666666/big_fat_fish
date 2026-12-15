@@ -37,8 +37,30 @@ public partial class FishRoom
     internal Texture Glass=>frost?frost.Glass:null;
     internal bool AtGlass=>hud!=null&&hud.Current==PetHud.Panel.Chat;
     bool chatNap;
+    Vector3 launch,launchScale;
+    Quaternion launchRotation;
+    int taps;float lastGlassTap=-20;
+    internal void GlassTap(float side)
+    {
+        if(Time.unscaledTime-lastGlassTap<.32f)return;
+        taps=Time.unscaledTime-lastGlassTap<3?taps+1:1;
+        lastGlassTap=Time.unscaledTime;
+        string line;Show show;
+        if(Waiting){line="等一下嘛，正在动脑筋呢！";show=Show.Huffy;}
+        else if(taps%5==0){line="抓到你的手指啦！这下轮到我戳你了。";show=Show.Hello;}
+        else if(taps%5==4){line="再戳我就……就收一块布丁当过路费！";show=Show.Huffy;}
+        else if(taps%5==3){line="两只手都在忙，没法挠回去……";show=Show.Gasp;}
+        else if(taps%5==2){line="轻一点呀，我差点滑下去！";show=Show.Bashful;}
+        else if(Life.fullness<30){line="咕噜……还以为你递了块小饼干呢。";show=Show.Pat;}
+        else if(Mathf.Abs(side)>.48f){line="嘘，耳朵边上有点痒！";show=Show.Bashful;}
+        else {line=Random.value<.5f?"摸头可以，别压扁我的呆毛！":"嗯？在这儿呢，没掉下去。";show=Show.Hello;}
+        Perform(show);
+        Memory.Add("（轻轻戳了戳大肥鱼）",line);
+        hud.AfterTap();
+    }
     internal void EnterChat()
     {
+        launch=actor.transform.position;launchScale=actor.transform.localScale;launchRotation=actor.transform.rotation;
         chatNap=Activity=="Sleep"||Activity=="Climb";
         Play("Idle",0);zoom=0;MessageEnd=0;
         hud.ResetRise();
@@ -64,9 +86,18 @@ public partial class FishRoom
         float scale=2*View.orthographicSize*span/Screen.height/.48f;
         float time=Time.time;
         var anchor=View.ViewportToWorldPoint(new Vector3(safe.center.x/Screen.width,edge/Screen.height,2.12f));
-        actor.transform.localScale=Vector3.one*scale;
-        actor.transform.rotation=Quaternion.Euler(0,180,0);
-        actor.transform.position=anchor-scale*(Vector3.up*.387f+actor.transform.forward*.127f);
+        float t=hud.Flight,step=Mathf.SmoothStep(0,1,t);
+        float crouch=Mathf.Sin(hud.Prepare*Mathf.PI);
+        float arc=4*t*(1-t);
+        var end=anchor-scale*(Vector3.up*.387f+Vector3.back*.127f);
+        float bounce=Mathf.Sin(Mathf.PI*hud.Settle);
+        float pat=Mathf.Sin(Mathf.PI*Mathf.Clamp01((Time.unscaledTime-lastGlassTap)/.4f));
+        var size=Vector3.Lerp(launchScale,Vector3.one*scale,step);
+        size.y*=1-.085f*crouch+.04f*arc-.033f*bounce;
+        actor.transform.localScale=size;
+        actor.transform.rotation=Quaternion.Slerp(launchRotation,Quaternion.Euler(0,180,0),step)*Quaternion.Euler(8*crouch-7*arc,0,8*arc);
+        actor.transform.position=Vector3.Lerp(launch,end,step)+View.transform.up*(arc*.54f-.03f*bounce-.025f*pat)+Vector3.right*(arc*.09f);
+
         float k=1-Mathf.Exp(-Time.deltaTime*9);
         float tip=Waiting?7:Performance==Show.Bashful?-11:Performance==Show.Huffy?12:Performance==Show.Pat?-6:0;
         tilt=Mathf.Lerp(tilt,tip+2*Mathf.Sin(time*2),k);

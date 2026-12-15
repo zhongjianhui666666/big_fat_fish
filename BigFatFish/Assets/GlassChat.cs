@@ -14,9 +14,20 @@ public sealed partial class PetHud
     float Head=>Mathf.Clamp(h*.255f,119,199);
     float rise;
     internal void ResetRise()=>rise=0;
-    internal void Rise()=>rise=Mathf.Min(1,rise+Mathf.Min(.04f,Time.unscaledDeltaTime)/.74f);
-    float Slide=>Mathf.SmoothStep(0,1,rise);
-    float Rim=>Mathf.Lerp(Dock+12,Head,Slide);
+    internal void AfterTap(){chatScroll=0;showAnswerStart=false;ChatNotice=null;}
+    internal float Prepare=>Mathf.Clamp01(rise/.12f);
+    internal float Flight=>Mathf.InverseLerp(.12f,.49f,rise);
+    internal float Settle=>Mathf.InverseLerp(.49f,.65f,rise);
+    internal void Rise()=>rise=Mathf.Min(1,rise+Mathf.Min(.04f,Time.captureFramerate>0?Time.deltaTime:Time.unscaledDeltaTime)/1.04f);
+    float Slide{
+        get{
+            float t=Mathf.InverseLerp(.08f,1,rise);
+            if(t<.45f)return .48f*Mathf.Pow(t/.45f,2);
+            float v=(t-.45f)/.55f;
+            return 1-.52f*Mathf.Pow(1-v,2.26f)+.018f*Mathf.Sin(v*Mathf.PI)*v;
+        }
+    }
+    float Rim=>Mathf.LerpUnclamped(Dock+12,Head,Slide);
     internal float HeadPixels {get{Measure();return (Head-12)*.795f*unit;}}
     internal float EdgePixel {get{Measure();return Screen.height-oy-Rim*unit;}}
     internal void BeginQuestion(string prompt){question=prompt;draft="";chatScroll=0;ChatNotice=null;}
@@ -25,15 +36,16 @@ public sealed partial class PetHud
     void Submit()
     {
         if(room.Waiting){room.CancelChat();FailQuestion("已停止");return;}
-        if(!room.Connected&&!draft.TrimStart().StartsWith("记住")&&!draft.TrimStart().StartsWith("请记住")){
+        if(!room.Connected&&(Photo||!draft.TrimStart().StartsWith("记住")&&!draft.TrimStart().StartsWith("请记住"))){
             returnTo=Panel.Chat;Open(Panel.Key);return;
         }
-        room.SendChat(draft);
+        room.SendChat(draft,Photo);
     }
     void ChatClick(Vector2 pos)
     {
         scrolling=false;
         if(Slide<.95f)return;
+        if(R(210-Head*.61f,7,Head*1.22f,Rim-7).Contains(pos)){room.GlassTap(((pos.x-ox)/unit-210)/(Head*.61f));return;}
         if(R(272,Rim,83,36).Contains(pos)&&room.Memory.recent.Count>0){
             GUIUtility.systemCopyBuffer=room.Memory.recent[room.Memory.recent.Count-1].answer;
             ChatNotice="已复制最近一条回复";return;
@@ -41,6 +53,10 @@ public sealed partial class PetHud
         if(R(358,Rim,50,37).Contains(pos)){Close();return;}
         if(R(32,Dock-105,200,37).Contains(pos)&&!room.Waiting){
             Deep=pos.x>ox+130*unit;ChatNotice=null;return;
+        }
+        if(R(30,Dock-67,44,40).Contains(pos)&&!room.Waiting){
+            if(Photo){ForgetPhoto();ChatNotice=null;}else ChoosePhoto();
+            return;
         }
         if(R(332,Dock-67,69,51).Contains(pos)){Submit();return;}
         if(R(230,Dock-105,166,37).Contains(pos)&&!room.Waiting){
@@ -87,17 +103,26 @@ public sealed partial class PetHud
                 if(room.Memory.recent.Count>0)Text("复制回复",272,y,83,36,11,"365DA6",true);
                 Text("×",358,y,44,34,20,Ink,true);
             }
-            if(Slide>.98f){
-                Transcript(y+40,Dock-147-y);
+            if(height>41)Transcript(y+40,Dock-147-Head,Mathf.Min(height-40,Dock-147-Head));
+            if(y-Head<108){
+                float oldOy=oy;oy+=(y-Head)*unit;
                 Box(30,Dock-102,197,30,"D0DFF6",14);
                 Box(Deep?129:32,Dock-100,96,26,"FFFFFF",13);
                 Text("闲聊模式",32,Dock-101,96,28,12,Deep?Muted:"315ABB",!Deep);
                 Text("认真模式",129,Dock-101,96,28,12,Deep?"315ABB":Muted,Deep);
                 Text(room.Connected?"已填入  ·  密钥设置 ›":"配置 API Key  ›",233,Dock-102,154,30,12,"365DA6",true,TextAnchor.MiddleRight);
                 Box(30,Dock-67,296,40,"FFFFFFF5",15);
+                if(Photo){
+                    GUI.DrawTexture(R(34,Dock-64,34,34),Photo,ScaleMode.ScaleToFit);
+                    if(!room.Waiting){Dot(66,Dock-60,14,"BA5060");Text("×",58,Dock-69,16,17,13,"FFFFFF",true);}
+                }else if(!room.Waiting){
+                    Box(37,Dock-57,24,20,"4B72CA",5);Box(39,Dock-55,20,16,"EAF4FF",3);
+                    Dot(45,Dock-51,4,"E5AB52");Dot(53,Dock-45,8,"79A6DA");Box(41,Dock-45,16,5,"79A6DA",2);
+                }
                 Box(332,Dock-67,59,40,room.Waiting?"BF6478":"4168C5",15);
                 Text(room.Waiting?"停止":"发送",332,Dock-67,59,40,14,"FFFFFF",true);
-                Text(ChatNotice??(room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"输入「记住：我喜欢蓝色」可在本机保存"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
+                Text(ChatNotice??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"输入「记住：我喜欢蓝色」可在本机保存"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
+                oy=oldOy;
             }
         }
         if(Slide>.98f&&!room.Waiting){
@@ -109,58 +134,80 @@ public sealed partial class PetHud
             }
             composer.fontSize=Mathf.RoundToInt(14*unit);
             GUI.SetNextControlName("composer");
-            draft=GUI.TextField(R(42,Dock-65,272,36),draft,16000,composer);
+            draft=GUI.TextField(R(75,Dock-65,244,36),draft,16000,composer);
             if(e.type==EventType.Repaint&&draft.Length==0&&GUI.GetNameOfFocusedControl()!="composer")
-                Text(Deep?"想一起研究什么？":"跟大肥鱼说点什么…",42,Dock-65,270,36,13,Muted,false,TextAnchor.MiddleLeft);
+                Text(Photo?"想问问这张图？":Deep?"想一起研究什么？":"跟大肥鱼说点什么…",75,Dock-65,244,36,13,Muted,false,TextAnchor.MiddleLeft);
         }
         if(e.type==EventType.Repaint)Navigation();
     }
-    void Transcript(float top,float height)
+    void Transcript(float top,float height,float clip)
     {
-        if(height<=0)return;
+        if(height<=0||clip<=0)return;
+        visiblePages.Clear();
+        if(pageUnit!=unit){EvictPages();pageUnit=unit;}
         if(wrap==null)wrap=new GUIStyle(GUI.skin.label){font=font,wordWrap=true,richText=false,padding=new RectOffset()};
         wrap.fontSize=Mathf.RoundToInt(14*unit);
         var rows=room.Memory.recent;
         float cursor=0,answerStart=0;
         void Bubble(bool user,string text,bool paint)
         {
+            if(!user){
+                var page=LayoutReply(text);
+                float rw=Mathf.Clamp(page.width+22,48,292),rh=Mathf.Max(34,page.height+14);
+                if(paint&&cursor+rh>0&&cursor<clip){
+                    float start=Mathf.Max(cursor,-14);
+                    Box(43,start,rw,Mathf.Min(clip+14,cursor+rh)-start,"FFFFFFF5",13);
+                    foreach(var row in page.lines)row(54,cursor+7,clip);
+                    if(cursor>-34){Dot(20,cursor+16,29,"FFF8E9");Icon(11,20,cursor+16,23);}
+                }
+                cursor+=rh+10;return;
+            }
             // Split long replies to keep each Unity text mesh small.
             for(int start=0;start<text.Length;){
                 int n=Mathf.Min(text.Length-start,700);
                 if(char.IsHighSurrogate(text[start+n-1])&&start+n<text.Length)n--;
+                wrap.fontSize=Mathf.RoundToInt(14*unit);
                 var content=new GUIContent(text.Substring(start,n));
                 float width=Mathf.Clamp(wrap.CalcSize(content).x/unit+24,48,277);
                 float bh=Mathf.Max(34,wrap.CalcHeight(content,(width-22)*unit)/unit+16);
-                float x=user?341-width:43;
-                if(paint&&cursor+bh>=0&&cursor<height){
-                    Box(x,cursor,width,bh,user?"456DCB":"FFFFFFF2",13);
-                    wrap.normal.textColor=C(user?"FFFFFF":Ink);
+                float x=341-width;
+                if(paint&&cursor+bh>=0&&cursor<clip){
+                    Box(x,cursor,width,bh,"456DCB",13);
+                    wrap.normal.textColor=C("FFFFFF");
                     GUI.Label(R(x+11,cursor+8,width-22,bh-12),content,wrap);
                     if(start==0){
-                        Dot(user?364:20,cursor+16,29,user?"BDD6FF":"FFF8E9");
-                        if(user)Text("我",350,cursor+1,28,29,12,"37599B",true);
-                        else Icon(11,20,cursor+16,23);
+                        Dot(364,cursor+16,29,"BDD6FF");
+                        Text("我",350,cursor+1,28,29,12,"37599B",true);
                     }
                 }
                 cursor+=bh+10;start+=n;
             }
         }
+        void Picture(Texture2D photo,bool paint){
+            if(!photo)return;
+            float w=Mathf.Min(200f,156f*photo.width/photo.height),h=w*photo.height/photo.width;
+            if(paint&&cursor<clip&&cursor+h>0){
+                Box(337-w,cursor,w+6,h+6,"FFFFFF",6);
+                GUI.DrawTexture(R(340-w,cursor+3,w,h),photo);
+            }
+            cursor+=h+10;
+        }
         void Rows(bool paint){
             if(rows.Count==0)Bubble(false,"来啦！今天想跟我聊什么？",paint);
-            foreach(var turn in rows){Bubble(true,turn.question,paint);answerStart=cursor;Bubble(false,turn.answer,paint);}
-            if(question!=null){Bubble(true,question,paint);Bubble(false,Deep?"让我仔细想想…":"嗯…",paint);}
+            foreach(var turn in rows){Picture(turn.photo,paint);Bubble(true,turn.question,paint);answerStart=cursor;Bubble(false,turn.answer,paint);}
+            if(question!=null){Picture(Photo,paint);Bubble(true,question,paint);Bubble(false,Deep?"让我仔细想想…":"嗯…",paint);}
         }
         Rows(false);
         limit=Mathf.Max(0,cursor-height);
         if(showAnswerStart){chatScroll=Mathf.Max(0,limit-answerStart);showAnswerStart=false;}
         chatScroll=Mathf.Clamp(chatScroll,0,limit);
         cursor=chatScroll-limit;
-        var viewport=R(18,top,384,height);
+        var viewport=R(18,top,384,clip);
         GUI.BeginGroup(viewport);
         float oldX=ox,oldY=oy;ox=oy=0;
-        Rows(true);
+        Rows(true);EvictPages();
         ox=oldX;oy=oldY;GUI.EndGroup();
-        if(limit>0)Box(397,top+(height-22)*(1-chatScroll/limit),2,22,"7492BC",1);
+        if(limit>0&&clip==height)Box(397,top+(height-22)*(1-chatScroll/limit),2,22,"7492BC",1);
     }
     void MemoryPanel(Vector2? pos)
     {
@@ -194,7 +241,7 @@ public sealed partial class PetHud
             if(Hit(40,44,340,38)){longTab=pos.Value.x>ox+210*unit;page=0;confirmClear=false;return;}
             if(Hit(146,307,128,39)&&total>0){
                 if(!confirmClear){confirmClear=true;return;}
-                if(longTab)memory.Edit(null);else memory.recent.Clear();
+                if(longTab)memory.Edit(null);else memory.Remove();
             }
             confirmClear=false;
             if(Hit(40,307,90,39))page--;
@@ -207,7 +254,7 @@ public sealed partial class PetHud
                     return;
                 }
                 if(k<total&&Hit(319,123+60*i,58,52)){
-                    if(longTab)memory.Edit(null,k);else memory.recent.RemoveAt(total-1-k);
+                    if(longTab)memory.Edit(null,k);else memory.Remove(total-1-k);
                     break;
                 }
             }
