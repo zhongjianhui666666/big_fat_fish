@@ -10,7 +10,7 @@ public sealed class PetHud
     readonly Dictionary<string,Color> colors=new Dictionary<string,Color>();
     float unit,w,h,ox,oy;
     int page;
-    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key }
+    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo }
     public Panel Current {get;private set;}
     public bool IsOpen=>Current!=Panel.Closed;
     Panel returnTo;
@@ -19,7 +19,12 @@ public sealed class PetHud
     readonly Texture2D[] icons;
     float opened;
     float Dock=>h-79;
-    float Top=>Current==Panel.Journal?(h-410)*.5f:Dock-213;
+    float Top=>Current==Panel.Journal?(h-410)*.5f:Current==Panel.Settings?Dock-269:Dock-213;
+    string draft="",keyDraft="";
+    public bool ChatError;
+    bool invalidKey;
+    GUIStyle entry;
+    public void OpenBoard()=>Open(Panel.Board);
     const float Step=77;
     const string Muted="63769D";
     const string Ink="303964",Paper="FFFDF6",Teal="31B4B4";
@@ -75,6 +80,9 @@ public sealed class PetHud
         =>GUI.DrawTexture(R(cx-size/2,cy-size/2,size,size),icons[id]);
     void Open(Panel panel)
     {
+        if(Current==Panel.Echo)room.Echo.Stop();
+        keyDraft="";invalidKey=false;ChatError=false;
+        if(panel!=Panel.Chat)draft="";
         Current=panel;
         opened=Time.unscaledTime;
         page=0;
@@ -82,7 +90,8 @@ public sealed class PetHud
     public void Close()=>Open(Panel.Closed);
     public void Back()
     {
-        if(Current==Panel.Journal)Open(Panel.Settings);
+        if(Current==Panel.Board)Open(Panel.Games);
+        else if(Current==Panel.Journal||Current==Panel.Echo)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
         else Close();
     }
@@ -110,15 +119,34 @@ public sealed class PetHud
             if(cake||sweet)room.Feed(sweet);
             return true;
         }
+        if(Current==Panel.Echo){
+            if(Hit(320,68,50,48))Close();
+            else if(Hit(50,68,50,48))Back();
+            else if(Hit(133,153,154,44))room.Echo.Toggle();
+            else if(!Hit(46,67,328,139))Close();
+            return true;
+        }
+        if(Current==Panel.Board){
+            var board=room.Board;
+            if(Hit(297,68,65,48)){Close();return true;}
+            if(board.Done&&Hit(223,161,116,47)){room.BeginRound();return true;}
+            if(!board.Done&&!board.Thinking&&Hit(81,76,138,138)){
+                int x=(int)(((pos.x-ox)/unit-81)/46),row=(int)(((pos.y-oy)/unit-76)/46);
+                room.PlaceMark(3*row+x);
+            }
+            return true;
+        }
         float y=Top;
         if(Hit(334,y,52,52)){Close();return true;}
         if(Hit(34,y,52,52)){Back();return true;}
-        if(!Hit(32,y,356,Current==Panel.Journal?321:199)){Close();return true;}
+        if(!Hit(32,y,356,Current==Panel.Journal?321:Current==Panel.Settings?255:199)){Close();return true;}
         switch(Current)
         {
             case Panel.Settings:
-                if(Hit(48,y+56,324,59))Open(Panel.Journal);
-                else if(Hit(48,y+123,324,59)){returnTo=Current;Open(Panel.Key);}
+                if(Hit(48,y+51,324,59))Open(Panel.Journal);
+                else if(Hit(48,y+115,324,59)){returnTo=Current;Open(Panel.Key);}
+                else if(Hit(48,y+182,130,54))room.Life.muted=!room.Life.muted;
+                else if(Hit(186,y+182,186,54)&&room.Life.echoUnlocked)Open(Panel.Echo);
                 break;
             case Panel.Journal:
                 if(page>0&&Hit(38,y+274,104,46))page--;
@@ -126,10 +154,25 @@ public sealed class PetHud
                 break;
             case Panel.Chat:
             case Panel.Diary:
-                if(Hit(108,y+132,204,55)){returnTo=Current;Open(Panel.Key);}
+                if(Hit(108,y+132,204,55)){
+                    if(!room.Connected){returnTo=Current;Open(Panel.Key);}
+                    else if(!room.Waiting){
+                        ChatError=false;
+                        if(Current==Panel.Diary){Open(Panel.Chat);draft="今天发生了什么？请用日记的语气回顾。";}
+                        room.SendChat(draft);
+                    }
+                }
+                break;
+            case Panel.Key:
+                if(Hit(50,y+132,99,54)){room.Configure("");keyDraft="";invalidKey=false;}
+                if(Hit(155,y+132,214,54)){
+                    invalidKey=string.IsNullOrWhiteSpace(keyDraft)||!room.Configure(keyDraft);
+                    if(!invalidKey)Back();
+                }
                 break;
             case Panel.Games:
                 if(Hit(48,y+56,324,59)){Close();room.StartStarGame();}
+                else if(Hit(48,y+123,324,59)){if(room.BeginRound())Open(Panel.Board);else Close();}
                 break;
         }
         return true;
@@ -144,7 +187,7 @@ public sealed class PetHud
         for(int i=0;i<5;i++)
         {
             float x=56+i*Step;
-            bool on=Current==(Panel)(i+1)||(i==4&&(Current==Panel.Journal||Current==Panel.Key));
+            bool on=(i==2&&Current==Panel.Board)||Current==(Panel)(i+1)||(i==4&&(Current==Panel.Journal||Current==Panel.Key||Current==Panel.Echo));
             float lift=on?3+Mathf.Sin(Mathf.Clamp01((Time.unscaledTime-opened)*5)*Mathf.PI)*3:0;
             if(on)Box(x-33,y+4,66,57,i==0?"FFECCF":"DDEEFF",19);
             Icon(i,x,y+24-lift,on?39:35);
@@ -184,7 +227,7 @@ public sealed class PetHud
         float y=Top;
         bool journal=Current==Panel.Journal;
         string title=journal?"大肥鱼的手账":Current==Panel.Key?"API Key":names[(int)Current-1];
-        Card(32,y,356,journal?321:199,24);
+        Card(32,y,356,journal?321:Current==Panel.Settings?255:199,24);
         Text(title,86,y+5,248,45,18,Ink,true);
         if(journal||Current==Panel.Key)Text("‹",34,y-1,52,52,25,Muted,true);
         Dot(359,y+27,29,"E9F0FA");
@@ -192,30 +235,81 @@ public sealed class PetHud
         switch(Current)
         {
             case Panel.Settings:
-                Row(y+56,7,"手账","本地互动记录");
-                Row(y+123,6,"API Key","暂未开放");
+                Row(y+51,7,"手账","本地互动记录");
+                Row(y+115,6,"DeepSeek",room.Connected?"已填入 · 仅本次":"API Key");
+                Box(48,y+182,130,54,"EAF4FF",14);
+                Text(room.Life.muted?"音效 · 关":"音效 · 开",48,y+182,130,54,14,Ink,true);
+                Box(186,y+182,186,54,room.Life.echoUnlocked?"FFEAC7":"F4F0EE",14);
+                Text(room.Life.echoUnlocked?"回声贝壳  ›":"？  完成一局井字棋",186,y+182,186,54,13,room.Life.echoUnlocked?Ink:Muted,true);
                 break;
             case Panel.Journal:
                 Journal(y);
                 break;
             case Panel.Games:
                 Row(y+56,2,"捉星星","和大肥鱼一起玩");
-                Row(y+123,2,"井字棋","敬请期待",false);
+                Row(y+123,2,"井字棋","和我比一局");
                 break;
             case Panel.Chat:
             case Panel.Diary:
-                Icon(6,153,y+72,26);
-                Text("需要 API Key",167,y+53,117,38,15,"A05B25",true);
-                Text(Current==Panel.Chat?"配置后就能和大肥鱼聊天啦。":"配置后大肥鱼就能写日记啦。",45,y+94,330,28,14,Muted);
-                Box(108,y+134,204,46,"486CC5",19);
-                Text("查看 API Key 设置",108,y+134,204,46,14,"FFFFFF",true);
+                if(!room.Connected){
+                    Icon(6,153,y+72,26);
+                    Text("需要 API Key",167,y+53,117,38,15,"A05B25",true);
+                    Text("基础动作和互动随时都能玩。",45,y+94,330,28,14,Muted);
+                    ActionButton("查看 API Key 设置",y);
+                }else{
+                    if(Current==Panel.Diary)Text("让大肥鱼讲讲今天的小事吧。",46,y+56,328,41,14,Ink);
+                    else Box(51,y+52,318,43,"E6EFFB",12);
+                    Text(ChatError?"没有收到回复，请检查网络或密钥":"发送内容及今日近况至 DeepSeek，可能计费",39,y+97,342,29,12,ChatError?"B14545":Muted);
+                    ActionButton(room.Waiting?"想一想…":Current==Panel.Diary?"回顾今天":"发送",y);
+                }
                 break;
             case Panel.Key:
-                Icon(6,210,y+80,42);
-                Text("暂未开放配置",44,y+104,332,33,15,Ink,true);
-                Text("喂食、小游戏和手账均可离线使用",44,y+140,332,31,13,Muted);
+                Box(51,y+52,318,43,"E6EFFB",12);
+                Text(invalidKey?"请检查密钥格式":"密钥只在本次运行使用，不写入存档。",45,y+97,330,30,12,Muted);
+                Box(50,y+134,99,46,"EAF4FF",15);
+                Text("清除",50,y+134,99,46,14,Ink,true);
+                Box(155,y+134,214,46,"486CC5",15);
+                Text("使用 DeepSeek",155,y+134,214,46,14,"FFFFFF",true);
                 break;
         }
+    }
+    void EchoView()
+    {
+        Card(46,67,328,139,20);
+        Box(52,73,316,126,"E4F3F6",16);
+        Text("‹",50,68,50,42,23,Muted,true);
+        Text("回声贝壳",100,73,220,32,16,Ink,true);
+        Text("×",320,68,50,43,18,Muted,true);
+        Box(66,105,288,42,"314A68",11);
+        Text(room.Echo.Status,72,106,276,25,14,"FFEEB8",true);
+        Text("仅本机变调回放，结束后丢弃录音",70,129,280,16,10,"CCF5EE");
+        Box(133,153,154,41,room.Echo.Busy?"D76667":"486CC5",15);
+        Text(room.Echo.Busy?"停止":"录音  ·  3 秒",133,153,154,41,14,"FFFFFF",true);
+        for(int i=0;i<5;i++){
+            float height=room.Echo.Busy?14+9*Mathf.Sin(Time.time*12+i*3):5+4*(2-Mathf.Abs(i-2));
+            for(int side=-1;side<=1;side+=2)Box(208+side*(94+i*9),174-height*.5f,5,height,"5EB4BF",2);
+        }
+    }
+    void ActionButton(string title,float y)
+    {
+        Box(108,y+134,204,46,"486CC5",19);
+        Text(title,108,y+134,204,46,14,"FFFFFF",true);
+    }
+    void InputField()
+    {
+        bool secret=Current==Panel.Key;
+        if(!secret&&(Current!=Panel.Chat||!room.Connected))return;
+        if(entry==null){
+            entry=new GUIStyle(GUI.skin.textField){font=font,alignment=TextAnchor.MiddleLeft,wordWrap=false,padding=new RectOffset()};
+            foreach(var state in new[]{entry.normal,entry.active,entry.hover,entry.focused}){state.background=null;state.textColor=C(Ink);}
+        }
+        entry.fontSize=Mathf.RoundToInt(14*unit);
+        Rect box=R(61,Top+54,297,39);
+        GUI.SetNextControlName(secret?"session-secret":"fish-message");
+        if(secret)keyDraft=GUI.PasswordField(box,keyDraft,'*',180,entry);
+        else draft=GUI.TextField(box,draft,160,entry);
+        if(Event.current.type==EventType.Repaint&&(secret?keyDraft:draft).Length==0&&GUI.GetNameOfFocusedControl()!=(secret?"session-secret":"fish-message"))
+            Text(secret?"输入 DeepSeek API Key":"例如，给我画一幅画吧",62,Top+54,295,39,13,Muted,false,TextAnchor.MiddleLeft);
     }
     void Journal(float y)
     {
@@ -229,10 +323,42 @@ public sealed class PetHud
         if((page+1)*8<life.history.Count)Text("下一页",278,y+274,104,46,13,Ink,true);
         Text($"{page+1} / {Mathf.Max(1,(life.history.Count+7)/8)}",154,y+274,112,46,12,Muted);
     }
+    void BoardView()
+    {
+        var board=room.Board;
+        Card(72,67,276,156,19);
+        for(int i=0;i<9;i++){
+            float x=83+46*(i%3),y=78+46*(i/3);
+            Box(x,y,42,42,board.Highlight(i)?"FFE499":"E5EEFB",11);
+            if(board.cells[i]==1)Icon(0,x+21,y+21,35);
+            else if(board.cells[i]==-1){Dot(x+21,y+21,25,"5685D8");Dot(x+21,y+21,15,board.Highlight(i)?"FFE499":"E5EEFB");}
+        }
+        Text("×",304,68,43,39,20,Muted,true);
+        Text("井字棋",225,71,81,35,15,Ink,true);
+        Text(board.Done?(board.Result==0?"平局":board.Result>0?"大肥鱼赢了":"你赢啦"):board.Thinking?"她在想…":"轮到你了",220,115,122,31,14,Ink,true);
+        if(board.Done){
+            Box(231,163,99,42,"496CC3",15);
+            Text("再来一局",231,163,99,42,13,"FFFFFF",true);
+        }else Text("你执蓝圈",221,154,120,41,13,Muted);
+    }
+    void Emote()
+    {
+        var mark=room.Mark;
+        if(string.IsNullOrEmpty(mark))return;
+        var pt=room.View.WorldToViewportPoint(room.PetPosition+(Vector3.up*.917f+Vector3.right*.337f)*room.PetScale);
+        float x=Mathf.Clamp((pt.x*Screen.width-ox)/unit+12,26,w-26);
+        float y=Mathf.Clamp(((1-pt.y)*Screen.height-oy)/unit-9,92,Dock-32);
+        float t=room.ShowTime;
+        float r=17+3*Mathf.Sin(Mathf.Clamp01(t*3)*Mathf.PI);
+        y-=3*Mathf.Sin(t*6);
+        Dot(x,y+2,r*2,"40316E44");Dot(x,y,r*2,"FFFDF6");
+        Dot(x-14,y+14,7,Paper);
+        Text(mark,x-23,y-22,46,41,22,mark=="!"||mark=="♥"?"DC5864":"4065B3",true);
+    }
     public void Draw()
     {
-        if(Event.current.type!=EventType.Repaint)return;
         Measure();
+        if(Event.current.type!=EventType.Repaint){InputField();return;}
         var life=room.Life;
         Card(12,9,132,52,16);
         Meter(14,"饱食",life.fullness,"E2752C");
@@ -253,7 +379,10 @@ public sealed class PetHud
             Dot(386,30,17,"FFA82E");
             for(int i=0;i<8;i++)Dot(386+12*Mathf.Sin(i*Mathf.PI/4),30+12*Mathf.Cos(i*Mathf.PI/4),3,"FFB539");
         }
-        if(IsOpen)
+        Emote();
+        if(Current==Panel.Echo)EchoView();
+        else if(Current==Panel.Board){BoardView();Message();}
+        else if(IsOpen)
         {
             if(Current==Panel.Feed)Food();
             else
@@ -264,12 +393,13 @@ public sealed class PetHud
         }
         else Message();
         Navigation();
+        InputField();
     }
     void Message()
     {
         string msg=room.SaveError?"存档写入失败，请检查可用空间":Time.time<room.MessageEnd?room.Message:null;
         if(room.Activity=="Sleep")msg="Z z z …    轻点唤醒";
-        if(room.Activity=="Caught"&&msg==null)msg="……你什么都没看见！";
+        if(room.Activity=="Caught"&&room.Performance==Show.None&&msg==null)msg="……你什么都没看见！";
         if(room.PlayingTogether&&room.Stars<3)
         {
             if(msg==null)msg=$"点击电脑捉星星    {room.Stars} / 3";

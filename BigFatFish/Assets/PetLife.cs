@@ -10,6 +10,26 @@ public sealed class PetLife
     public float fullness=58,energy=74;
     public long clock,lastTouch,lastSnack,moodEnd;
     public int cakes,puddings,books,games,wins,naps,raids;
+    // Optional fields keep version-one saves readable. Only completed rounds settle.
+    public int streak,drawings,strokes;
+    public long lastHide,lastSearch,lastDraw,lastBoo,lastStroke,lastGrumble,lastNap;
+    public bool echoUnlocked,muted;
+    public string lastRoutine;
+    public void Round(int result)
+    {
+        games++;energy=Mathf.Max(0,energy-4);
+        streak=result==0?0:result>0?Math.Max(streak,0)+1:Math.Min(streak,0)-1;
+        if(result>0)wins++;
+        Note(result>0?"井字棋赢了":result<0?"井字棋输了":"井字棋打了个平手");
+        Feel(result>0?"得意":result<0?"生闷气":"好奇",70);
+        Unlock();
+    }
+    public void Unlock()
+    {
+        if(echoUnlocked)return;
+        echoUnlocked=true;
+        Note("解锁了设置里的回声贝壳");
+    }
     public string mood="悠闲",activity="Idle";
     public bool caught,night;
     public List<string> history=new List<string>();
@@ -48,14 +68,14 @@ public sealed class PetLife
         lastTouch=clock;
         if(fullness>=99.95f)return false;
         fullness=Mathf.Min(100,fullness+(dessert?15:30));
-        if(dessert)puddings++;else cakes++;
+        if(dessert){puddings++;if(streak<0)streak=0;}else cakes++;
         Feel(dessert?"超开心":"满足",120);
         Note(dessert?"吃了焦糖布丁":"吃了香烤鱼饼");
         return true;
     }
     public void Finish(string kind,bool won=false)
     {
-        if(kind=="Sleep"){energy=Mathf.Min(100,energy+24);naps++;Note("抱着枕头睡了一觉");Feel("精神",90);}
+        if(kind=="Sleep"){lastNap=clock;energy=Mathf.Min(100,energy+24);naps++;Note("抱着枕头睡了一觉");Feel("精神",90);}
         if(kind=="Read"){energy=Mathf.Max(0,energy-3);books++;Note("读了一篇海底故事");Feel("好奇",70);}
         if(kind=="Game"){energy=Mathf.Max(0,energy-5);games++;if(won)wins++;Note(won?"电脑游戏赢啦":"电脑游戏输了");Feel(won?"得意":"生闷气",65);}
     }

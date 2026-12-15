@@ -61,7 +61,7 @@ public static class Prototype
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
         PlayerSettings.companyName="BigFatFish";
         PlayerSettings.productName="BigFatFish";
-        PlayerSettings.bundleVersion="0.3.0";
+        PlayerSettings.bundleVersion="0.4.0";
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android,"com.bigfatfish.pet");
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.Portrait;
         PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
@@ -166,9 +166,9 @@ public static class Prototype
         PlayerSettings.defaultScreenWidth=720;
         PlayerSettings.defaultScreenHeight=828;
         PlayerSettings.resizableWindow=true;
-        PlayerSettings.bundleVersion="0.3.0";
-        Directory.CreateDirectory("../build/Windows-0.3");
-        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/Windows-0.3/BigFatFish.exe",
+        PlayerSettings.bundleVersion="0.4.0";
+        Directory.CreateDirectory("../build/Windows-0.4");
+        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/Windows-0.4/BigFatFish.exe",
             BuildTarget.StandaloneWindows64,BuildOptions.None);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Windows preview failed");
         Debug.Log("Windows preview built");
@@ -178,9 +178,9 @@ public static class Prototype
     {
         if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
         Directory.CreateDirectory("../build");
-        PlayerSettings.Android.bundleVersionCode=3;
-        PlayerSettings.bundleVersion="0.3.0";
-        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/BigFatFish-0.3.apk",BuildTarget.Android,BuildOptions.None);
+        PlayerSettings.Android.bundleVersionCode=4;
+        PlayerSettings.bundleVersion="0.4.0";
+        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/BigFatFish-0.4.apk",BuildTarget.Android,BuildOptions.None);
         Debug.Log("APK result: "+report.summary.result);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Android build failed");
     }

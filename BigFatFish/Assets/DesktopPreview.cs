@@ -57,6 +57,45 @@ public class DesktopPreview : MonoBehaviour
         }
     }
     void OnDestroy()=>DisposeBuffer();
+    // Optional deterministic capture of rendered frames and synthesized cue sounds only.
+    // Never touches microphone samples, system audio or a real save.
+    System.IO.FileStream recording;
+    float[] mix;
+    int captured;
+    void Mix(AudioClip clip)
+    {
+        int at=captured*22050/24;
+        float[] data=new float[clip.samples];
+        clip.GetData(data,0);
+        for(int i=0;i<data.Length&&at+i<mix.Length;i++)mix[at+i]+=data[i];
+    }
+    IEnumerator Record()
+    {
+        Time.captureFramerate=24;
+        mix=new float[22050*60];
+        recording=System.IO.File.Create("Show.rgb");
+        GetComponent<FishRoom>().PreviewTone+=Mix;
+        var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+        var eof=new WaitForEndOfFrame();
+        while(recording!=null){
+            yield return eof;
+            if(recording==null)break;
+            frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
+            var data=frame.GetRawTextureData();
+            recording.Write(data,0,data.Length);captured++;
+        }
+        Destroy(frame);
+    }
+    void EndRecording()
+    {
+        if(recording==null)return;
+        recording.Dispose();recording=null;
+        GetComponent<FishRoom>().PreviewTone-=Mix;
+        var bytes=new byte[Mathf.Min(mix.Length,captured*22050/24)*4];
+        System.Buffer.BlockCopy(mix,0,bytes,0,bytes.Length);
+        System.IO.File.WriteAllBytes("Show.pcm",bytes);
+        Debug.Log($"Recorded {captured} frames at {Screen.width}x{Screen.height}");
+    }
     IEnumerator CabinTour()
     {
         var room=GetComponent<FishRoom>();
@@ -64,7 +103,8 @@ public class DesktopPreview : MonoBehaviour
         void Tap(Vector3 p)
         {
             var q=scene.WorldToViewportPoint(p);
-            room.Pointer(new Vector2(q.x*Screen.width,q.y*Screen.height),true);
+            var pixel=new Vector2(q.x*Screen.width,q.y*Screen.height);
+            room.Pointer(pixel,true);room.Release(pixel);
         }
         IEnumerator Snap(string label,string state,float delay)
         {
@@ -80,6 +120,8 @@ public class DesktopPreview : MonoBehaviour
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir,label+".png"),tex.EncodeToPNG());
             Destroy(tex);
         }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0)
+            StartCoroutine(Record());
         yield return Snap("Home","Idle",.6f);
         void Button(float x,float bottom,PetHud.Panel expected)
         {
@@ -87,6 +129,68 @@ public class DesktopPreview : MonoBehaviour
             float u=Mathf.Min(safe.width/420,safe.height/475);
             room.Pointer(new Vector2(safe.center.x+(x-210)*u,safe.yMin+bottom*u),true);
             if(room.Hud.Current!=expected){Debug.LogError($"Menu {room.Hud.Current} expected {expected}");errors++;}
+        }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0)
+        {
+            Vector2 Pet(float y=.87f){
+                var q=scene.WorldToViewportPoint(room.PetPosition+Vector3.up*y);
+                return new Vector2(q.x*Screen.width,q.y*Screen.height);
+            }
+            void Check(bool ok,string msg){Debug.Log("STAGE "+msg+" "+ok+" "+room.Performance);if(!ok)errors++;}
+            void Poke(){var p=Pet();room.Pointer(p,true);room.Release(p);}
+            Poke();yield return Snap("Curious","Idle",.35f);
+            Poke();yield return Snap("Annoyed","Idle",.36f);
+            Check(room.Performance==Show.Huffy,"complaint");
+            Poke();yield return Snap("Fury","Idle",.76f);
+            Check(room.Performance==Show.Cross,"angry");
+            Poke();yield return Snap("Peek","Idle",2.08f);
+            Check(room.Performance==Show.Hide,"hiding");
+            Poke();yield return Snap("Boo","Idle",.63f);
+            Check(room.Performance==Show.Retort,"surprise");
+            yield return new WaitForSeconds(1.4f);
+            room.BeginDrawing();
+            yield return Snap("Sketch","Idle",2.7f);
+            var a=Pet();room.Pointer(a,true);room.Release(a+Vector2.right*Screen.width*.09f);
+            yield return Snap("Stroke","Idle",.5f);
+            Check(room.Performance==Show.Pat,"stroke");
+            yield return Snap("Picture","Idle",3.48f);
+            Check(room.Performance==Show.Draw,"resumed");
+            yield return new WaitForSeconds(2);
+            a=Pet(.32f);room.Pointer(a,true);room.Pointer(a+new Vector2(62,100),false);
+            yield return Snap("Lift","Idle",.35f);
+            Check(room.Performance==Show.Held,"drag");
+            room.Release(a+new Vector2(62,100));
+            yield return Snap("Drop","Idle",.56f);
+            Check(room.Performance==Show.Land,"drop");
+            room.Life.caught=true;
+            yield return Snap("Raid","Caught",1.7f);
+            yield return Snap("Surprise","Caught",.84f);
+            Poke();yield return Snap("Alibi","Idle",.8f);
+            Check(!room.Life.caught&&room.Performance==Show.Alibi,"explain");
+            Button(210,45,PetHud.Panel.Games);
+            Button(210,140,PetHud.Panel.Board);
+            foreach(int i in new[]{0,4,1,6,2})room.PlaceMark(i);
+            yield return Snap("Defeat","Idle",1.47f);
+            Check(room.Board.Result==-1&&room.Life.streak==-1,"loss");
+            room.BeginRound();
+            foreach(int i in new[]{0,4,1,6,2})room.PlaceMark(i);
+            yield return Snap("Sulk","Idle",2.57f);
+            Check(room.Performance==Show.Sulk&&room.Life.echoUnlocked,"streak");
+            Button(56,45,PetHud.Panel.Feed);Button(213,125,PetHud.Panel.Closed);
+            yield return Snap("Friends","Idle",3.01f);
+            Check(room.Life.streak==0&&room.Performance==Show.Reconcile,"pudding");
+            yield return new WaitForSeconds(1.1f);
+            EndRecording();
+            Button(364,45,PetHud.Panel.Settings);
+            Button(233,139,PetHud.Panel.Echo);
+            yield return Snap("Echo","Idle",.25f);
+            Button(210,45,PetHud.Panel.Games);
+            Button(210,140,PetHud.Panel.Board);
+            room.PlaceMark(0);
+            yield return Snap("Thinking","Idle",1.28f);
+            Check(!room.Board.Thinking,"autonomous move");
+            Debug.Log("Stage checks failed: "+errors);
+            Application.Quit(errors==0?0:1);yield break;
         }
         Button(56,45,PetHud.Panel.Feed);
         yield return Snap("Feed","Idle",.26f);
@@ -101,7 +205,7 @@ public class DesktopPreview : MonoBehaviour
         yield return Snap("Games","Idle",.25f);
         Button(364,45,PetHud.Panel.Settings);
         yield return Snap("Settings","Idle",.25f);
-        Button(210,140,PetHud.Panel.Key);
+        Button(210,202,PetHud.Panel.Key);
         yield return Snap("Key","Idle",.25f);
         Button(210,345,PetHud.Panel.Closed);
         if(room.Life.cakes!=0||room.Life.puddings!=0)errors++;
@@ -137,7 +241,7 @@ public class DesktopPreview : MonoBehaviour
         Tap(room.PetPosition+Vector3.up*.55f);
         yield return Snap("Explanation","Idle",.35f);
         Button(364,45,PetHud.Panel.Settings);
-        Button(180,206,PetHud.Panel.Journal);
+        Button(180,267,PetHud.Panel.Journal);
         yield return Snap("History","Idle",.3f);
         room.Hud.Back();
         if(room.Hud.Current!=PetHud.Panel.Settings)errors++;

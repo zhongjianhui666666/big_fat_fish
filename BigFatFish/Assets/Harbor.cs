@@ -270,8 +270,41 @@ public sealed class Harbor
         }
         m.Group(cabin,"Plants");
     }
+    public Transform pad,pencil;
+    public Transform[] art;
+    void Sketchbook(Transform parent)
+    {
+        B("365589",0,0,0,.415f,.302f,.025f,.012f);
+        B("FFE4A1",0,0,-.012f,.397f,.283f,.014f,.006f);
+        B("FFFAEE",0,0,-.022f,.374f,.254f,.009f,.004f);
+        for(int i=-3;i<=3;i++)B("DA775E",i*.049f,.136f,-.019f,.014f,.046f,.031f,.006f);
+        pad=m.Group(parent,"Watercolour pad");
+        art=new Transform[5];
+        S("6296EA",-.02f,0,-.032f,.203f,.138f,.011f);
+        art[0]=m.Group(pad,"Blue wash");
+        S("9DDEFF",-.03f,-.032f,-.04f,.166f,.061f,.009f);
+        S("5684DB",.086f,.024f,-.04f,.082f,.03f,.009f,37);
+        S("5684DB",.119f,.049f,-.04f,.055f,.034f,.009f,-31);
+        art[1]=m.Group(pad,"Fins");
+        S(ink,-.071f,.012f,-.049f,.024f,.027f,.009f);
+        S(coral,-.06f,-.011f,-.048f,.037f,.013f,.006f);
+        S("4274BA",.018f,-.017f,-.048f,.054f,.024f,.007f,-28);
+        art[2]=m.Group(pad,"A little whale");
+        m.Pendant(gold,-.139f,.067f,-.039f,.027f,14);
+        m.Pendant(gold,.131f,-.045f,-.039f,.025f);
+        art[3]=m.Group(pad,"Sparkles");
+        for(int i=0;i<9;i++)m.Line(blue,-.155f+i*.034f,-.093f+.008f*(i%2),-.04f,-.121f+i*.034f,-.093f+.008f*((i+1)%2),.009f);
+        art[4]=m.Group(pad,"Tide");
+        B("FFAC3D",0,0,0,.023f,.197f,.024f,.005f);
+        B("F25F7F",0,-.093f,0,.024f,.033f,.025f,.005f);
+        S("FFDCAC",0,.103f,0,.022f,.05f,.022f);
+        S(ink,0,.128f,0,.014f,.021f,.014f);
+        pencil=m.Group(parent,"Wax crayon");
+        pad.gameObject.SetActive(false);pencil.gameObject.SetActive(false);
+    }
     void Snacks(Transform parent)
     {
+        Sketchbook(parent);
         B("5E7ED7",0,0,0,.334f,.189f,.024f,.01f);
         for(int i=-1;i<=1;i+=2)
         {

@@ -19,9 +19,41 @@ public static class RoomCheck
     public static void Run()
     {
         CheckPet();
+        CheckStage();
         EditorSceneManager.OpenScene("Assets/Room.unity");
         SessionState.SetBool(Key,true);
         EditorApplication.EnterPlaymode();
+    }
+    static void CheckStage()
+    {
+        foreach(Show id in Enum.GetValues(typeof(Show))){
+            if(id==Show.None)continue;
+            var stage=new ShowClock();stage.Start(id);
+            float time=0;
+            foreach(var cue in PetShows.For(id)){
+                if(cue.seconds<=0)throw new InvalidOperationException(id.ToString());
+                time+=cue.seconds;
+            }
+            if(stage.Tick(time+.05f)!=id||stage.Active)throw new InvalidOperationException(id.ToString());
+        }
+        Check(true,"All scores terminate");
+        var c=new ShowClock();c.Start(Show.Draw);c.Tick(1.21f);float checkpoint=c.Time;
+        c.Start(Show.Pat,true);c.Tick(1.5f);
+        Check(c.Id==Show.Draw&&c.Index==1&&Mathf.Abs(c.Time-checkpoint)<.001f,"Resume the interrupted sketch");
+        c.Start(Show.Cross,true);c.Start(Show.Hello);
+        Check(c.Suspended==Show.None&&c.Id==Show.Hello,"Explicit replacement clears suspension");
+        var life=new PetLife{clock=PetLife.Now};life.Round(-1);life.Round(-1);
+        Check(life.streak==-2&&life.echoUnlocked&&life.games==2,"Pet loss streak and local unlock");
+        Check(life.Feed(true)&&life.streak==0,"Reconciliation resets streak");
+        life.Round(1);life.Round(1);
+        Check(life.streak==2&&life.wins==2,"Pet win streak");
+        var b=new Noughts();b.Place(0);b.Place(4);b.Place(2);b.Place(3);b.Place(8);
+        Check(b.Choose()==5&&!b.Place(2)&&b.Place(5)&&b.Result==1&&!b.Place(1),"Board AI and terminal state");
+        b=new Noughts();foreach(int i in new[]{0,1,2,4,3,5,7,6,8})b.Place(i);
+        Check(b.Done&&b.Result==0,"Draw without winner");
+        string Reply(string action)=>"{\"choices\":[{\"message\":{\"content\":\"{\\\"line\\\":\\\"hello\\\",\\\"action\\\":\\\""+action+"\\\"}\"}}]}";
+        Check(PetDialogue.TryParse(Reply("draw"),out var id2,out _)&&id2==PetDialogue.Intent.Draw,"Restricted dialogue dispatch");
+        Check(!PetDialogue.TryParse(Reply("delete"),out _,out _)&&!PetDialogue.TryParse("{}",out _,out _),"Unknown dialogue ignored");
     }
     public static void CheckPet()
     {
@@ -111,16 +143,20 @@ public static class RoomCheck
                 case 0 when t>.5f:
                     Check(room.Activity=="Idle","Idle");
                     Capture("Room");
-                    Tap(0,.6f);break;
+                    var point=room.View.WorldToViewportPoint(room.PetPosition+Vector3.up*.88f);
+                    var screen=new Vector2(point.x*Screen.width,point.y*Screen.height);
+                    room.Pointer(screen,true);room.Release(screen+Vector2.right*Screen.width*.095f);break;
                 case 1 when t>.45f:
                     Check(Weight("happy")>80,"Head pat");
                     Capture("Happy");
-                    Tap(0,.26f);break;
-                case 2 when t>1.74f:
-                    Check(room.Activity=="Stomp" && Weight("angry")>90,"Stomp with expression");
-                    Capture("Angry");
-                    Tap(0,1.14f);
-                    Check(room.Activity=="Stomp","Ignore overlapping tap");break;
+                    Tap(0,.26f);step=19;break;
+                case 20 when t>.27f:
+                    Tap(0,.53f);Check(room.Performance==Show.Huffy,"Escalate second touch");break;
+                case 21 when t>.27f:
+                    Tap(0,.53f);Check(room.Performance==Show.Cross,"Third touch cues stomp");step=1;break;
+                case 2 when t>1.37f:
+                    Check(room.Performance==Show.Cross&&Weight("angry")>70,"Stomp with expression");
+                    Capture("Angry");break;
                 case 3 when t>3.65f:
                     Check(room.Activity=="Idle" && Weight("angry")<1,"Recover");
                     room.Tap(room.View.WorldToScreenPoint(Harbor.Window));break;
