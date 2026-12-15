@@ -125,6 +125,26 @@ public class DesktopPreview : MonoBehaviour
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&(acting||dances||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0))
             StartCoroutine(Record());
         yield return Snap("Home","Idle",.6f);
+        if(dances&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-spring")>=0){
+            room.Life.Feel("超开心",60);
+            room.RequestDance();
+            yield return Snap("SpringStart","Idle",1.12f);
+            if(room.Performance!=Show.SpinDance||!room.MusicPlaying)errors++;
+            yield return Snap("SpringTurn","Idle",1.18f);
+            yield return new WaitForSeconds(22.1f);
+            if(room.Performance!=Show.None||room.MusicPlaying)errors++;
+            EndRecording();
+            room.RequestDance();
+            if(room.Performance!=Show.FinDance||room.MusicPlaying)errors++;
+            room.RequestDance();
+            yield return new WaitForSeconds(.25f);
+            if(!room.MusicPlaying)errors++;
+            room.Perform(Show.Curious,true);
+            if(room.MusicPlaying)errors++;
+            Debug.Log("Spring checks failed: "+errors);
+            Application.Quit(errors==0?0:1);
+            yield break;
+        }
         if(dances){
             room.Life.Feel("得意",60);
             if(!room.TryMoodIdle()||room.Performance!=Show.FinDance)errors++;
@@ -141,7 +161,7 @@ public class DesktopPreview : MonoBehaviour
             if(room.Performance!=Show.SpinDance)errors++;
             yield return Snap("Swivel","Idle",.97f);
             yield return Snap("Carousel","Idle",1.91f);
-            yield return new WaitForSeconds(6.7f);
+            yield return new WaitForSeconds(21.4f);
             if(room.Performance!=Show.None)errors++;
             foreach(var pair in new[]{("满足",Show.Belly),("生闷气",Show.Bluff),("犯困",Show.Snooze)}){
                 room.Life.Feel(pair.Item1,60);

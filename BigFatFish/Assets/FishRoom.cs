@@ -183,6 +183,9 @@ public partial class FishRoom : MonoBehaviour
     void OnApplicationPause(bool value)
     {
         paused=value;
+        if(springBox&&Performance==Show.SpinDance){
+            if(value)springBox.Pause();else springBox.UnPause();
+        }
         if(value){Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio)Catch();}
     }

@@ -16,6 +16,39 @@ public partial class FishRoom
     }
     float danceWeight,seat,stepL,stepR,tailBeat,sway,dab,back;
     int dancePulse;
+    AudioSource springBox;
+    float springTime;
+    internal bool MusicPlaying=>springBox&&springBox.isPlaying;
+    void BindSpringBox()
+    {
+        springBox=gameObject.AddComponent<AudioSource>();
+        springBox.playOnAwake=false;
+        springBox.volume=.52f;
+        springBox.clip=Resources.Load<AudioClip>("SpringBox");
+    }
+    void SetSpringBox(bool start)
+    {
+        if(!springBox||!springBox.clip)return;
+        if(!start){springBox.Stop();return;}
+        springTime=0;
+        springBox.mute=Life.muted;
+        springBox.Play();
+#if UNITY_STANDALONE_WIN
+        if(!Life.muted)PreviewTone?.Invoke(springBox.clip);
+#endif
+    }
+    float SpringDelta()
+    {
+        float dt=Time.deltaTime;
+        springBox.mute=Life.muted;
+        // During offline capture audio is mixed against rendered frames instead.
+        if(Time.captureFramerate==0&&MusicPlaying){
+            float error=springBox.timeSamples/(float)springBox.clip.frequency-springTime-dt;
+            dt=Mathf.Max(0,dt+error*(Mathf.Abs(error)>.09f?1:.22f));
+        }
+        springTime+=dt;
+        return dt;
+    }
     float stretch;
     Show lastDance;
     float moodReady,danceReady;
@@ -34,7 +67,7 @@ public partial class FishRoom
         Perform(dance);
         danceReady=Time.time+55;
         moodReady=Time.time+24;
-        nextMove=Time.time+Random.Range(17f,23f);
+        nextMove=Time.time+Random.Range(17f,23f)+(dance==Show.SpinDance?15:0);
     }
     internal bool TryMoodIdle()
     {
@@ -71,12 +104,12 @@ public partial class FishRoom
                    ref float bank,ref float bob,float scale)
     {
         bool spin=stage.Cue.motion==Motion.Swivel;
-        float t=stage.Time+(spin?(stage.Index-1)*2.6f:stage.Index==3?4.92f:stage.Index==2?3.28f:0);
-        float remaining=(spin?7.8f:6.56f)-t;
+        float t=stage.Time+(spin?(stage.Index-1)*6*PetShows.SpringBeat:stage.Index==3?4.92f:stage.Index==2?3.28f:0);
+        float remaining=(spin?48*PetShows.SpringBeat:6.56f)-t;
         danceWeight=Ramp(t,0,.22f)*Ramp(remaining,0,.24f);
-        float beat=t/(spin?.325f:.41f);
+        float beat=t/(spin?PetShows.SpringBeat:.41f);
         int pulse=Mathf.FloorToInt(beat+.0001f);
-        if(dancePulse!=pulse){
+        if(!spin&&dancePulse!=pulse){
             dancePulse=pulse;
             Sound(pulse%8==0?Chime.Bell:pulse%8==6?Chime.Bright:pulse%4==2?Chime.Chirp:Chime.Pop);
         }
@@ -84,13 +117,15 @@ public partial class FishRoom
         float hop=wave*wave;
         stepL=stepR=seat=0;
         if(spin){
-            float rev=t/2.6f;
-            heading=180-360*rev;
+            // The reference sits low just before the beat, then springs upright.
+            float phase=Mathf.Repeat(beat,1);
+            hop=Ramp(phase,.02f,.29f)-Ramp(phase,.52f,.86f);
+            heading=180-60*beat;
             seat=danceWeight;
-            stretch=seat*(hop-.5f)*.3f;
+            stretch=seat*(hop-.5f)*.32f;
             bob=scale*seat*(-.087f+.052f*hop);
             bank=wave*4;
-            pitch=(7-18*hop)*seat;
+            pitch=(10-20*hop)*seat;
             headZ=-wave*6;
             stepL=stepR=seat*(hop*8-3);
             tailBeat=18*wave;
