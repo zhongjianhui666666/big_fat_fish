@@ -147,22 +147,31 @@ public class DesktopPreview : MonoBehaviour
             yield break;
         }
         if(dances){
+            Application.runInBackground=true;
             room.Life.Feel("得意",60);
             if(!room.TryMoodIdle()||room.Performance!=Show.FinDance)errors++;
             yield return Snap("Fin","Idle",1.31f);
             if(!room.PlayingFin)errors++;
             yield return Snap("Tail","Idle",2.86f);
             yield return Snap("Hit","Idle",1.49f);
-            yield return new WaitForSeconds(2.1f);
+            for(int round=2;round<=PetShows.FinRounds;round++){
+                yield return new WaitForSeconds(PetShows.FinCycle);
+                if(!room.PlayingFin||room.Performance!=Show.FinDance)errors++;
+                Debug.Log($"Fin round {round}: {room.Performance}, music={room.PlayingFin}");
+            }
+            float deadline=Time.time+3.2f;
+            while(room.Performance==Show.FinDance&&Time.time<deadline)yield return null;
+            Debug.Log($"Fin ending: {room.Performance}, music={room.MusicPlaying}");
             if(room.Performance!=Show.None||room.MusicPlaying||room.TryMoodIdle())errors++;
+            yield return new WaitForSeconds(.4f);
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fin")>=0){
                 EndRecording();
                 room.RequestDance();
                 yield return new WaitForSeconds(.3f);
-                if(!room.MusicPlaying||room.PlayingFin)errors++;
+                if(!room.MusicPlaying||room.PlayingFin){Debug.LogError("Spin switch failed");errors++;}
                 room.RequestDance();
                 yield return new WaitForSeconds(.3f);
-                if(!room.PlayingFin)errors++;
+                if(!room.PlayingFin){Debug.LogError("Fin switch failed");errors++;}
                 room.Perform(Show.Curious,true);
                 if(room.MusicPlaying)errors++;
                 Debug.Log("Fin checks failed: "+errors);

@@ -71,7 +71,7 @@ public partial class FishRoom
         Perform(dance);
         danceReady=Time.time+55;
         moodReady=Time.time+24;
-        nextMove=Time.time+Random.Range(17f,23f)+(dance==Show.SpinDance?15:0);
+        nextMove=Time.time+Random.Range(17f,23f)+(dance==Show.SpinDance?15:(PetShows.FinRounds-1)*PetShows.FinCycle);
     }
     internal bool TryMoodIdle()
     {
@@ -108,8 +108,9 @@ public partial class FishRoom
                    ref float bank,ref float bob,float scale)
     {
         bool spin=stage.Cue.motion==Motion.Swivel;
-        float t=stage.Time+(spin?(stage.Index-1)*6*PetShows.SpringBeat:stage.Index==3?4.92f:stage.Index==2?3.28f:0);
-        float remaining=(spin?48*PetShows.SpringBeat:6.56f)-t;
+        int section=(stage.Index-1)%3;
+        float t=stage.Time+(spin?(stage.Index-1)*6*PetShows.SpringBeat:section==0?0:section==1?PetShows.FinCycle/2:PetShows.FinCycle*.75f);
+        float remaining=(spin?48*PetShows.SpringBeat:PetShows.FinCycle)-t;
         danceWeight=Ramp(t,0,.22f)*Ramp(remaining,0,.24f);
         float beat=t/(spin?PetShows.SpringBeat:.41f);
         float wave=Mathf.Sin(beat*Mathf.PI);
