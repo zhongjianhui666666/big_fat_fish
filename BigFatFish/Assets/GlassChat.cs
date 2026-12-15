@@ -13,12 +13,10 @@ public sealed partial class PetHud
     GUIStyle wrap,composer;
     float Head=>Mathf.Clamp(h*.255f,119,199);
     float rise;
-    internal void ResetRise()=>rise=0;
     internal void AfterTap(){chatScroll=0;showAnswerStart=false;ChatNotice=null;}
     internal float Prepare=>Mathf.Clamp01(rise/.12f);
     internal float Flight=>Mathf.InverseLerp(.12f,.49f,rise);
     internal float Settle=>Mathf.InverseLerp(.49f,.65f,rise);
-    internal void Rise()=>rise=Mathf.Min(1,rise+Mathf.Min(.04f,Time.captureFramerate>0?Time.deltaTime:Time.unscaledDeltaTime)/1.04f);
     float Slide{
         get{
             float t=Mathf.InverseLerp(.08f,1,rise);
@@ -27,7 +25,7 @@ public sealed partial class PetHud
             return 1-.52f*Mathf.Pow(1-v,2.26f)+.018f*Mathf.Sin(v*Mathf.PI)*v;
         }
     }
-    float Rim=>Mathf.LerpUnclamped(Dock+12,Head,Slide);
+    float Rim=>Mathf.LerpUnclamped(Dock+12,Rest,Slide);
     internal float HeadPixels {get{Measure();return (Head-12)*.795f*unit;}}
     internal float EdgePixel {get{Measure();return Screen.height-oy-Rim*unit;}}
     internal void BeginQuestion(string prompt){question=prompt;draft="";chatScroll=0;ChatNotice=null;}
@@ -37,20 +35,24 @@ public sealed partial class PetHud
     {
         if(room.Waiting){room.CancelChat();FailQuestion("已停止");return;}
         if(!room.Connected&&(Photo||!draft.TrimStart().StartsWith("记住")&&!draft.TrimStart().StartsWith("请记住"))){
-            returnTo=Panel.Chat;Open(Panel.Key);return;
+            returnTo=Panel.Chat;Dismiss(Panel.Key);return;
         }
         room.SendChat(draft,Photo);
     }
     void ChatClick(Vector2 pos)
     {
         scrolling=false;
-        if(Slide<.95f)return;
+        if(Slide<.95f||closing)return;
+        if(R(17,Rim-5,386,14).Contains(pos)||R(17,Rim,253,35).Contains(pos)){
+            Grab(pos);return;
+        }
+        if(travel==1&&R(20,avatarY-16,36,32).Contains(pos)&&!inHeader){room.GlassTap(0);return;}
         if(R(210-Head*.61f,7,Head*1.22f,Rim-7).Contains(pos)){room.GlassTap(((pos.x-ox)/unit-210)/(Head*.61f));return;}
         if(R(272,Rim,83,36).Contains(pos)&&room.Memory.recent.Count>0){
             GUIUtility.systemCopyBuffer=room.Memory.recent[room.Memory.recent.Count-1].answer;
             ChatNotice="已复制最近一条回复";return;
         }
-        if(R(358,Rim,50,37).Contains(pos)){Close();return;}
+        if(R(358,Rim,50,37).Contains(pos)){Dismiss();return;}
         if(R(32,Dock-105,200,37).Contains(pos)&&!room.Waiting){
             Deep=pos.x>ox+130*unit;ChatNotice=null;return;
         }
@@ -60,12 +62,13 @@ public sealed partial class PetHud
         }
         if(R(332,Dock-67,69,51).Contains(pos)){Submit();return;}
         if(R(230,Dock-105,166,37).Contains(pos)&&!room.Waiting){
-            returnTo=Panel.Chat;Open(Panel.Key);return;
+            returnTo=Panel.Chat;Dismiss(Panel.Key);return;
         }
         if(R(23,Rim+35,374,Dock-140-Rim).Contains(pos)){scrolling=true;lastY=pos.y;}
     }
     internal void ScrollChat(Vector2 screen)
     {
+        if(grabbing){Pull(new Vector2(screen.x,Screen.height-screen.y));return;}
         if(!scrolling)return;
         float y=Screen.height-screen.y;
         chatScroll=Mathf.Clamp(chatScroll+(y-lastY)/unit,0,limit);
@@ -75,10 +78,10 @@ public sealed partial class PetHud
     {
         float y=Rim;
         var e=Event.current;
-        if(e.type==EventType.ScrollWheel){
+        if(!closing&&!grabbing&&e.type==EventType.ScrollWheel){
             chatScroll=Mathf.Clamp(chatScroll-e.delta.y*11,0,limit);e.Use();
         }
-        if(e.type==EventType.KeyDown&&e.keyCode==KeyCode.Return&&!e.shift&&!room.Waiting&&
+        if(!closing&&e.type==EventType.KeyDown&&e.keyCode==KeyCode.Return&&!e.shift&&!room.Waiting&&
             GUI.GetNameOfFocusedControl()=="composer"&&string.IsNullOrEmpty(Input.compositionString)){
             e.Use();Submit();return;
         }
@@ -93,19 +96,21 @@ public sealed partial class PetHud
                     GUI.EndGroup();
                 }
                 Box(17,y,386,height,"E6F4FF99",18);
-                Box(17,y,386,2,"FFFFFFED",1);
+                if(height>20)Box(192,y+5,36,3,"455F9277",1.5f);
             }
             if(height>36){
-                Box(32,y+35,356,1,"FFFFFFA9");
+                Box(35,y+35,350,.7f,"748BB644");
                 Dot(39,y+18,7,room.Connected?Teal:"EEA35C");
                 Text("大肥鱼",48,y+1,62,34,14,Ink,true);
                 Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):room.Connected?"DeepSeek Flash":"未连接",112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
                 if(room.Memory.recent.Count>0)Text("复制回复",272,y,83,36,11,"365DA6",true);
                 Text("×",358,y,44,34,20,Ink,true);
             }
-            if(height>41)Transcript(y+40,Dock-147-Head,Mathf.Min(height-40,Dock-147-Head));
-            if(y-Head<108){
-                float oldOy=oy;oy+=(y-Head)*unit;
+            if(height>41)Transcript(y+40,Dock-147-Rest,Mathf.Min(height-40,Dock-147-Rest));
+            if(inHeader&&travel==1)Portrait(40,y+18,26,1);
+            FlyingFace();
+            if(y-Rest<108){
+                float oldOy=oy;oy+=(y-Rest)*unit;
                 Box(30,Dock-102,197,30,"D0DFF6",14);
                 Box(Deep?129:32,Dock-100,96,26,"FFFFFF",13);
                 Text("闲聊模式",32,Dock-101,96,28,12,Deep?Muted:"315ABB",!Deep);
@@ -125,7 +130,7 @@ public sealed partial class PetHud
                 oy=oldOy;
             }
         }
-        if(Slide>.98f&&!room.Waiting){
+        if(!closing&&Slide>.98f&&!room.Waiting){
             if(composer==null){
                 composer=new GUIStyle(GUI.skin.textField){font=font,padding=new RectOffset(),wordWrap=false,alignment=TextAnchor.MiddleLeft,richText=false};
                 foreach(var state in new[]{composer.normal,composer.active,composer.focused,composer.hover}){
@@ -158,7 +163,21 @@ public sealed partial class PetHud
                     float start=Mathf.Max(cursor,-14);
                     Box(43,start,rw,Mathf.Min(clip+14,cursor+rh)-start,"FFFFFFF5",13);
                     foreach(var row in page.lines)row(54,cursor+7,clip);
-                    if(cursor>-34){Dot(20,cursor+16,29,"FFF8E9");Icon(11,20,cursor+16,23);}
+                    if(cursor+rh>=30&&cursor<=clip-30){
+                        float cy=Mathf.Max(16,cursor+16);
+                        avatarY=top+cy;inHeader=false;
+                        if(travel==1)Portrait(20,cy,29,1);
+                        else{
+                            if(travel<.3f){
+                                var prev=GUI.color;
+                                GUI.color=new Color(1,1,1,1-travel/.3f);
+                                Dot(20,cy,29,"FFF8E9");Icon(11,20,cy,23);
+                                GUI.color=prev;
+                            }
+                            if(travel>.8f&&cursor+rh+10<clip-30)
+                                Portrait(20,cy,29,(travel-.8f)*5);
+                        }
+                    }
                 }
                 cursor+=rh+10;return;
             }
@@ -205,7 +224,7 @@ public sealed partial class PetHud
         var viewport=R(18,top,384,clip);
         GUI.BeginGroup(viewport);
         float oldX=ox,oldY=oy;ox=oy=0;
-        Rows(true);EvictPages();
+        inHeader=true;Rows(true);EvictPages();
         ox=oldX;oy=oldY;GUI.EndGroup();
         if(limit>0&&clip==height)Box(397,top+(height-22)*(1-chatScroll/limit),2,22,"7492BC",1);
     }

@@ -100,6 +100,7 @@ public sealed partial class PetHud
         if(Current==Panel.Board)Open(Panel.Games);
         else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
+        else if(Current==Panel.Chat)Dismiss();
         else Close();
     }
     public bool Click(Vector2 pixel)
@@ -111,7 +112,8 @@ public sealed partial class PetHud
             if(Hit(17.5f+i*Step,Dock,Step,68))
             {
                 var panel=(Panel)(i+1);
-                Open(panel==Current?Panel.Closed:panel);
+                if(Current==Panel.Chat)Dismiss(panel==Current?Panel.Closed:panel);
+                else Open(panel==Current?Panel.Closed:panel);
                 return true;
             }
         if(Current==Panel.Chat){ChatClick(pos);return true;}

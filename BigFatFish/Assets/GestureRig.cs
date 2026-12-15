@@ -89,7 +89,8 @@ public partial class FishRoom
             }
             if(AtGlass){
                 float stretch=Mathf.Sin(hud.Flight*Mathf.PI);
-                Move(.153f+.071f*stretch,.415f+.074f*stretch,.151f,Mathf.SmoothStep(0,1,hud.Flight*2));
+                float reach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,.91f,hud.Lift));
+                Move(.153f+.071f*stretch,.415f+.074f*stretch+.135f*reach,.151f,Mathf.SmoothStep(0,1,hud.Flight*2)*(1-hud.Transfer));
                 return;
             }
             float pulse=.5f+.5f*Mathf.Cos(t*15.8f);

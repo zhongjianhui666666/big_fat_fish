@@ -196,11 +196,11 @@ public partial class FishRoom
             else if(line.Contains("！"))intent=PetDialogue.Intent.Smile;
         }
         switch(intent){
-            case PetDialogue.Intent.Draw:hud.Close();BeginDrawing();break;
-            case PetDialogue.Intent.Play:hud.Close();if(BeginRound())hud.OpenBoard();break;
-            case PetDialogue.Intent.Jump:hud.Close();Perform(Show.Leap);break;
+            case PetDialogue.Intent.Draw:hud.Dismiss(then:()=>BeginDrawing());break;
+            case PetDialogue.Intent.Play:hud.Dismiss(then:()=>{if(BeginRound())hud.OpenBoard();});break;
+            case PetDialogue.Intent.Jump:hud.Dismiss(then:()=>Perform(Show.Leap));break;
             case PetDialogue.Intent.Dance:case PetDialogue.Intent.Spin:
-                hud.Close();StartDance(intent==PetDialogue.Intent.Dance?Show.FinDance:Show.SpinDance);break;
+                hud.Dismiss(then:()=>StartDance(intent==PetDialogue.Intent.Dance?Show.FinDance:Show.SpinDance));break;
             case PetDialogue.Intent.Smile:Life.Feel("开心",60);Perform(Show.Hello);break;
             case PetDialogue.Intent.Sulk:Life.Feel("不满",30);Perform(Show.Huffy);break;
             case PetDialogue.Intent.Shy:Perform(Show.Bashful);break;

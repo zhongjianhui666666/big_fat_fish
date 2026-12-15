@@ -63,14 +63,14 @@ public partial class FishRoom
         launch=actor.transform.position;launchScale=actor.transform.localScale;launchRotation=actor.transform.rotation;
         chatNap=Activity=="Sleep"||Activity=="Climb";
         Play("Idle",0);zoom=0;MessageEnd=0;
-        hud.ResetRise();
+        hud.ResetRise();StartPortrait();
         if(!frost)frost=View.gameObject.AddComponent<ChatFrost>();
         frost.enabled=true;
         nextBlink=Time.time+1.7f;
     }
     internal void LeaveChat()
     {
-        CancelChat();frost.enabled=false;
+        CancelChat();frost.enabled=false;StopPortrait();
         Play("Idle",0);zoom=0;MessageEnd=0;
         actor.transform.position=Home;actor.transform.localScale=Vector3.one*baseScale;
         if(Life.caught)Catch();
@@ -78,11 +78,17 @@ public partial class FishRoom
     }
     void GlassPose()
     {
-        hud.Rise();
+        if(!hud.Rise())return;
         StageTick();
         var safe=Screen.safeArea;
         float edge=hud.EdgePixel;
+        float pull=hud.Lift,fly=hud.Transfer;
+        float dip=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.83f,1,pull));
         float span=hud.HeadPixels;
+        // Keep the eye line in the shrinking gap, then slip behind the frosted panel.
+        float gap=safe.yMax-edge;
+        float peek=Mathf.Max(0,span*.41f+18*hud.Pixels-gap);
+        edge-=Mathf.Lerp(peek,span*.64f,dip);
         float scale=2*View.orthographicSize*span/Screen.height/.48f;
         float time=Time.time;
         var anchor=View.ViewportToWorldPoint(new Vector3(safe.center.x/Screen.width,edge/Screen.height,2.12f));
@@ -90,6 +96,13 @@ public partial class FishRoom
         float crouch=Mathf.Sin(hud.Prepare*Mathf.PI);
         float arc=4*t*(1-t);
         var end=anchor-scale*(Vector3.up*.387f+Vector3.back*.127f);
+        if(fly>0){
+            var point=hud.FlightPoint;
+            var center=View.ViewportToWorldPoint(new Vector3((safe.center.x+(point.x-210)*hud.Pixels)/Screen.width,(safe.yMax-point.y*hud.Pixels)/Screen.height,2.12f));
+            scale*=Mathf.Lerp(1,29f*hud.Pixels/(span*1.27f),fly);
+            var moving=center-scale*(Vector3.up*.387f+Vector3.back*.127f+View.transform.up*.184f);
+            end=Vector3.Lerp(end,moving,Mathf.SmoothStep(0,1,fly*5));
+        }
         float bounce=Mathf.Sin(Mathf.PI*hud.Settle);
         float pat=Mathf.Sin(Mathf.PI*Mathf.Clamp01((Time.unscaledTime-lastGlassTap)/.4f));
         var size=Vector3.Lerp(launchScale,Vector3.one*scale,step);
@@ -98,11 +111,13 @@ public partial class FishRoom
         actor.transform.rotation=Quaternion.Slerp(launchRotation,Quaternion.Euler(0,180,0),step)*Quaternion.Euler(8*crouch-7*arc,0,8*arc);
         actor.transform.position=Vector3.Lerp(launch,end,step)+View.transform.up*(arc*.54f-.03f*bounce-.025f*pat)+Vector3.right*(arc*.09f);
 
+        FramePortrait();
         float k=1-Mathf.Exp(-Time.deltaTime*9);
         float tip=Waiting?7:Performance==Show.Bashful?-11:Performance==Show.Huffy?12:Performance==Show.Pat?-6:0;
         tilt=Mathf.Lerp(tilt,tip+2*Mathf.Sin(time*2),k);
-        lean=Mathf.Lerp(lean,-3+(Waiting?5:0)+Mathf.Sin(time*3)*2,k);
+        lean=Mathf.Lerp(lean,-3-7*pull*(1-fly)+(Waiting?5:0)+Mathf.Sin(time*3)*2,k);
         targetGaze=new Vector2(Waiting?.45f*Mathf.Sin(time*4):0,Waiting?-.45f:-.16f);
+        if(hud.Grabbing||pull>0)targetGaze=Vector2.Lerp(new Vector2(hud.Grabbing?hud.Finger*.55f:0,-.12f-.4f*pull),new Vector2(.14f,0),fly);
         lookUntil=time+.1f;
         SetShadow(2);
     }

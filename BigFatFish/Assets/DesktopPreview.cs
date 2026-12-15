@@ -246,7 +246,34 @@ public class DesktopPreview : MonoBehaviour
             Click(210,bounds.height/u-64);
             if(room.Memory.recent.Count!=before+1)errors++;
             yield return Snap("Poke","Idle",.45f);
-            if(film){yield return new WaitForSeconds(1.2f);EndRecording();}
+            if(film)yield return new WaitForSeconds(.6f);
+            float headY=Mathf.Clamp(bounds.height/u*.255f,119,199);
+            Vector2 RimPoint(float v)=>new Vector2(bounds.center.x,bounds.yMax-(Mathf.Lerp(headY,6,v)+10)*u);
+            IEnumerator DragRim(bool up){
+                room.Pointer(RimPoint(up?0:1),true);
+                for(int i=1;i<=18;i++){
+                    float t=i/18f;
+                    room.Pointer(RimPoint(up?t:1-t),false);
+                    if(i==12&&up)yield return Snap("Peeking","Idle",.04f);
+                    yield return new WaitForSeconds(.025f);
+                }
+                room.Release(RimPoint(up?1:0));
+            }
+            yield return DragRim(true);
+            yield return Snap("AvatarFlight","Idle",.09f);
+            yield return Snap("Avatar","Idle",.68f);
+            if(room.Hud.Transfer<1||!room.FaceIcon)errors++;
+            if(film)yield return new WaitForSeconds(.75f);
+            yield return DragRim(false);
+            yield return Snap("Restored","Idle",.36f);
+            if(room.Hud.Lift>0||room.Hud.Transfer>0)errors++;
+            if(film){
+                Click(379,bounds.height/u-headY-19);
+                yield return Snap("Returning","Idle",.23f);
+                yield return Snap("Returned","Idle",.65f);
+                if(room.AtGlass||room.FaceIcon)errors++;
+                EndRecording();Click(133,45);yield return new WaitForSeconds(1.25f);
+            }
             var path=System.IO.Path.GetDirectoryName(Application.dataPath);
             foreach(bool deep in new[]{false,true}){
                 var request=PetDialogue.Payload(deep?"13 × 17 等于多少？再说出我喜欢的甜品。":"我喜欢的甜品是什么？",room.Life,room.Memory,deep);
@@ -260,7 +287,9 @@ public class DesktopPreview : MonoBehaviour
             yield return Snap("LongReply","Idle",.38f);
             Click(160,235);room.Hud.ScrollChat(new Vector2(bounds.center.x,bounds.yMin+350*u));
             yield return Snap("Scroll","Idle",.1f);
-            Click(364,45);Click(283,323);
+            yield return DragRim(true);
+            yield return Snap("Pinned","Idle",.7f);
+            Click(364,45);yield return new WaitForSeconds(1.5f);Click(283,323);
             if(room.Hud.Current!=PetHud.Panel.Memory)errors++;
             yield return Snap("Notes","Idle",.4f);
             room.Hud.Close();
@@ -508,10 +537,12 @@ public class DesktopPreview : MonoBehaviour
         yield return Snap("Feed","Idle",.26f);
         Button(133,45,PetHud.Panel.Chat);
         yield return Snap("Chat","Idle",1f);
-        Button(362,126,PetHud.Panel.Key);
+        Button(362,126,PetHud.Panel.Chat);
+            yield return new WaitForSeconds(.85f);
+            if(room.Hud.Current!=PetHud.Panel.Key)errors++;
         room.Hud.Back();
         if(room.Hud.Current!=PetHud.Panel.Chat)errors++;
-        Button(287,45,PetHud.Panel.Diary);
+        Button(287,45,PetHud.Panel.Chat);
         yield return Snap("Diary","Idle",.25f);
         Button(210,45,PetHud.Panel.Games);
         yield return Snap("Games","Idle",.25f);

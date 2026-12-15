@@ -110,6 +110,11 @@ public partial class FishRoom
         if(Performance==Show.Pat||Performance==Show.Purr)joy=Mathf.Max(joy,stage.Index==1?1:0);
         if(Performance==Show.Nod&&stage.Index==0)shy=Mathf.SmoothStep(0,1,p);
         close=Mathf.Max(close,shy);
+        if(AtGlass&&(hud.Grabbing||hud.Lift>0&&hud.Transfer<1)){
+            // Keep eye contact even if a preceding tap started a smiling-eyes cue.
+            aim=targetGaze;
+            joy=close=winkAmount=0;
+        }
         float single=winkAmount*(1-close);
         float eyesFree=(1-joy)*(1-cry)*(1-glare);
         Set(smileEyes>=0?smileEyes:happy,joy);

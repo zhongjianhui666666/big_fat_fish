@@ -47,6 +47,7 @@ public partial class FishRoom
     }
     public void Release(Vector2 screen,bool cancel=false)
     {
+        if(AtGlass)hud.ReleaseChat(screen,cancel);
         if(!pending)return;
         if(!cancel)Pointer(screen,false);
         pending=false;
