@@ -87,6 +87,10 @@ public partial class FishRoom
                 var point=actor.transform.TransformPoint(-side*x,y,z);
                 Guide(arm,elbow,hand,point,pole,amount);
             }
+            if(AtGlass){
+                Move(.153f,.415f,.151f,1);
+                return;
+            }
             float pulse=.5f+.5f*Mathf.Cos(t*15.8f);
             if(free){
                 if(m==Motion.Rub)Move(.052f+.022f*Mathf.Sin(8*t),.29f+side*.018f*Mathf.Cos(8*t),.119f,1);

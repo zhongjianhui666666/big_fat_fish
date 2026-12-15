@@ -45,6 +45,8 @@ public partial class FishRoom
             else if(Life.Feeling=="肚子饿"||Life.Feeling=="犯困")small=.45f;
             else smile=.68f;
         }
+        if(AtGlass&&Waiting)look=Look.Doubt;
+        else if(AtGlass&&!stage.Active)look=Look.Warm;
         switch(look){
             case Look.Wonder:oh=.98f;aim=Vector2.up*.17f;break;
             case Look.Glare:glare=1;break;

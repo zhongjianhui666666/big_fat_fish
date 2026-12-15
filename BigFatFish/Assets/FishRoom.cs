@@ -119,6 +119,7 @@ public partial class FishRoom : MonoBehaviour
             ||System.Array.IndexOf(args,"-captureStudio")>=0;
         path=Path.Combine(Application.persistentDataPath,Application.isEditor?"pet-editor.json":"pet-v1.json");
         Life=Checking?new PetLife{clock=PetLife.Now}:PetLife.Load(path,PetLife.Now);
+        Memory=ChatMemory.Load(Checking?null:Path.Combine(Application.persistentDataPath,Application.isEditor?"notes-editor.json":"notes-v1.json"));
         Room=new Harbor(transform,surface);
         View=new GameObject("View").AddComponent<Camera>();
         View.transform.SetParent(transform,false);
@@ -189,7 +190,7 @@ public partial class FishRoom : MonoBehaviour
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
         if(value){Echo?.Stop();Release(Vector2.zero,true);Save();}
-        else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio)Catch();}
+        else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
     void Say(string s,float seconds=2.6f){sayTime=Time.time;Message=s;MessageEnd=Time.time+seconds;}
@@ -384,7 +385,7 @@ public partial class FishRoom : MonoBehaviour
         FitScreen();
         Life.Advance(PetLife.Now);
         if(Time.time>=nextSave)Save();
-        if(!InStudio&&Life.caught&&Activity!="Caught")Catch();
+        if(!AtGlass&&!InStudio&&Life.caught&&Activity!="Caught")Catch();
         if(!hud.IsOpen&&Input.GetKeyDown(KeyCode.B))ShowStudio(!InStudio);
         if(!hud.IsOpen&&Input.GetKeyDown(KeyCode.R))HoldPose();
         if(!hud.IsOpen&&(Input.GetKeyDown(KeyCode.Space)||Input.GetKeyDown(KeyCode.J)))
@@ -402,6 +403,7 @@ public partial class FishRoom : MonoBehaviour
         else if(Input.GetMouseButtonUp(0))Release(Input.mousePosition);
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
         if(DeskOpen)return;
+        if(AtGlass){GlassPose();return;}
         // Let one-shot animations finish, but never lose a timed round while browsing.
         Echo.Tick();
         if(reference||(PlayingTogether&&hud.IsOpen))return;

@@ -17,6 +17,7 @@ public partial class FishRoom
     }
     public void Pointer(Vector2 screen,bool pressed)
     {
+        if(hud.Current==PetHud.Panel.Chat&&!pressed){hud.ScrollChat(screen);return;}
         if(pressed)menuPress=!InStudio&&hud.Click(screen);
         if(menuPress||hud.IsOpen)return;
         var pixel=Pixel(screen);

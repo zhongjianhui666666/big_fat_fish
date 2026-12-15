@@ -10,7 +10,7 @@ public sealed partial class PetHud
     readonly Dictionary<string,Color> colors=new Dictionary<string,Color>();
     float unit,w,h,ox,oy;
     int page;
-    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo }
+    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory }
     public Panel Current {get;private set;}
     public bool IsOpen=>Current!=Panel.Closed;
     Panel returnTo;
@@ -80,9 +80,15 @@ public sealed partial class PetHud
         =>GUI.DrawTexture(R(cx-size/2,cy-size/2,size,size),icons[id]);
     void Open(Panel panel)
     {
+        if(Current==Panel.Chat&&panel!=Panel.Chat){room.LeaveChat();question=null;}
+        if(panel==Panel.Chat&&Current!=panel){
+            if(room.PlayingTogether){Close();return;}
+            room.EnterChat();ChatNotice=null;chatScroll=0;confirmClear=false;scrolling=showAnswerStart=false;
+        }
+        if(panel==Panel.Memory){longTab=true;confirmClear=false;detail=null;}
         if(Current==Panel.Echo)room.Echo.Stop();
         keyDraft="";invalidKey=false;ChatError=false;
-        if(panel!=Panel.Chat)draft="";
+        if(panel!=Panel.Chat&&panel!=Panel.Key)draft="";
         Current=panel;
         opened=Time.unscaledTime;
         page=0;
@@ -91,7 +97,7 @@ public sealed partial class PetHud
     public void Back()
     {
         if(Current==Panel.Board)Open(Panel.Games);
-        else if(Current==Panel.Journal||Current==Panel.Echo)Open(Panel.Settings);
+        else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
         else Close();
     }
@@ -107,6 +113,8 @@ public sealed partial class PetHud
                 Open(panel==Current?Panel.Closed:panel);
                 return true;
             }
+        if(Current==Panel.Chat){ChatClick(pos);return true;}
+        if(Current==Panel.Memory){MemoryPanel(pos);return true;}
         if(!IsOpen)
         {
             if(Hit(355,3,59,57)){room.ToggleNight();return true;}
@@ -139,6 +147,7 @@ public sealed partial class PetHud
             return true;
         }
         float y=Top;
+        if(Current==Panel.Settings&&Hit(242,y+3,91,46)){Open(Panel.Memory);return true;}
         if(Current==Panel.Settings&&Hit(42,y+3,104,46)){Close();room.OpenDesk();return true;}
         if(Hit(334,y,52,52)){Close();return true;}
         if(Hit(34,y,52,52)){Back();return true;}
@@ -155,13 +164,13 @@ public sealed partial class PetHud
                 if(page>0&&Hit(38,y+274,104,46))page--;
                 else if((page+1)*8<room.Life.history.Count&&Hit(278,y+274,104,46))page++;
                 break;
-            case Panel.Chat:
             case Panel.Diary:
                 if(Hit(108,y+132,204,55)){
                     if(!room.Connected){returnTo=Current;Open(Panel.Key);}
                     else if(!room.Waiting){
                         ChatError=false;
-                        if(Current==Panel.Diary){Open(Panel.Chat);draft="今天发生了什么？请用日记的语气回顾。";}
+                        Open(Panel.Chat);if(Current!=Panel.Chat)return true;
+                        draft="今天发生了什么？请用日记的语气回顾。";
                         room.SendChat(draft);
                     }
                 }
@@ -249,6 +258,8 @@ public sealed partial class PetHud
             case Panel.Settings:
                 Box(46,y+10,96,32,"DBF3F2",12);
                 Text("动画测试台",46,y+10,96,32,13,"16777B",true);
+                Box(247,y+10,84,32,"E4EAFF",12);
+                Text("记忆管理",247,y+10,84,32,13,Ink,true);
                 Row(y+51,7,"手账","本地互动记录");
                 Row(y+115,6,"DeepSeek",room.Connected?"已填入 · 仅本次":"API Key");
                 Box(48,y+182,130,54,"EAF4FF",14);
@@ -263,7 +274,6 @@ public sealed partial class PetHud
                 Row(y+56,2,"捉星星","和大肥鱼一起玩");
                 Row(y+123,2,"井字棋","和我比一局");
                 break;
-            case Panel.Chat:
             case Panel.Diary:
                 if(!room.Connected){
                     Icon(6,153,y+72,26);
@@ -271,9 +281,8 @@ public sealed partial class PetHud
                     Text("基础动作和互动随时都能玩。",45,y+94,330,28,14,Muted);
                     ActionButton("查看 API Key 设置",y);
                 }else{
-                    if(Current==Panel.Diary)Text("让大肥鱼讲讲今天的小事吧。",46,y+56,328,41,14,Ink);
-                    else Box(51,y+52,318,43,"E6EFFB",12);
-                    Text(ChatError?"没有收到回复，请检查网络或密钥":"发送内容及今日近况至 DeepSeek，可能计费",39,y+97,342,29,12,ChatError?"B14545":Muted);
+                    Text("让大肥鱼讲讲今天的小事吧。",46,y+56,328,41,14,Ink);
+                    Text(ChatError?"没有收到回复，请检查网络或密钥":"发送内容、记忆及近况至 DeepSeek，可能计费",39,y+97,342,29,12,ChatError?"B14545":Muted);
                     ActionButton(room.Waiting?"想一想…":Current==Panel.Diary?"回顾今天":"发送",y);
                 }
                 break;
@@ -312,7 +321,7 @@ public sealed partial class PetHud
     void InputField()
     {
         bool secret=Current==Panel.Key;
-        if(!secret&&(Current!=Panel.Chat||!room.Connected))return;
+        if(!secret)return;
         if(entry==null){
             entry=new GUIStyle(GUI.skin.textField){font=font,alignment=TextAnchor.MiddleLeft,wordWrap=false,padding=new RectOffset()};
             foreach(var state in new[]{entry.normal,entry.active,entry.hover,entry.focused}){state.background=null;state.textColor=C(Ink);}
@@ -372,6 +381,8 @@ public sealed partial class PetHud
     public void Draw()
     {
         Measure();
+        if(Current==Panel.Chat){ChatPanel();return;}
+        if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}return;}
         if(Event.current.type!=EventType.Repaint){InputField();return;}
         var life=room.Life;
         Card(12,9,132,52,16);

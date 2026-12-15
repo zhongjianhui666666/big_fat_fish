@@ -1,0 +1,241 @@
+using UnityEngine;
+
+public sealed partial class PetHud
+{
+    internal bool Deep;
+    internal string ChatNotice;
+    string question;
+    bool longTab,confirmClear,scrolling;
+    string detail;
+    int detailPage;
+    bool showAnswerStart;
+    float chatScroll,limit,lastY;
+    GUIStyle wrap,composer;
+    float Head=>Mathf.Clamp(h*.255f,119,199);
+    float rise;
+    internal void ResetRise()=>rise=0;
+    internal void Rise()=>rise=Mathf.Min(1,rise+Mathf.Min(.04f,Time.unscaledDeltaTime)/.74f);
+    float Slide=>Mathf.SmoothStep(0,1,rise);
+    float Rim=>Mathf.Lerp(Dock+12,Head,Slide);
+    internal float HeadPixels {get{Measure();return (Head-12)*.795f*unit;}}
+    internal float EdgePixel {get{Measure();return Screen.height-oy-Rim*unit;}}
+    internal void BeginQuestion(string prompt){question=prompt;draft="";chatScroll=0;ChatNotice=null;}
+    internal void FailQuestion(string reason){draft=question??draft;question=null;ChatNotice=reason;}
+    internal void EndQuestion(){showAnswerStart=true;draft="";question=null;chatScroll=0;ChatNotice=null;}
+    void Submit()
+    {
+        if(room.Waiting){room.CancelChat();FailQuestion("已停止");return;}
+        if(!room.Connected&&!draft.TrimStart().StartsWith("记住")&&!draft.TrimStart().StartsWith("请记住")){
+            returnTo=Panel.Chat;Open(Panel.Key);return;
+        }
+        room.SendChat(draft);
+    }
+    void ChatClick(Vector2 pos)
+    {
+        scrolling=false;
+        if(Slide<.95f)return;
+        if(R(272,Rim,83,36).Contains(pos)&&room.Memory.recent.Count>0){
+            GUIUtility.systemCopyBuffer=room.Memory.recent[room.Memory.recent.Count-1].answer;
+            ChatNotice="已复制最近一条回复";return;
+        }
+        if(R(358,Rim,50,37).Contains(pos)){Close();return;}
+        if(R(32,Dock-105,200,37).Contains(pos)&&!room.Waiting){
+            Deep=pos.x>ox+130*unit;ChatNotice=null;return;
+        }
+        if(R(332,Dock-67,69,51).Contains(pos)){Submit();return;}
+        if(R(230,Dock-105,166,37).Contains(pos)&&!room.Waiting){
+            returnTo=Panel.Chat;Open(Panel.Key);return;
+        }
+        if(R(23,Rim+35,374,Dock-140-Rim).Contains(pos)){scrolling=true;lastY=pos.y;}
+    }
+    internal void ScrollChat(Vector2 screen)
+    {
+        if(!scrolling)return;
+        float y=Screen.height-screen.y;
+        chatScroll=Mathf.Clamp(chatScroll+(y-lastY)/unit,0,limit);
+        lastY=y;
+    }
+    void ChatPanel()
+    {
+        float y=Rim;
+        var e=Event.current;
+        if(e.type==EventType.ScrollWheel){
+            chatScroll=Mathf.Clamp(chatScroll-e.delta.y*11,0,limit);e.Use();
+        }
+        if(e.type==EventType.KeyDown&&e.keyCode==KeyCode.Return&&!e.shift&&!room.Waiting&&
+            GUI.GetNameOfFocusedControl()=="composer"&&string.IsNullOrEmpty(Input.compositionString)){
+            e.Use();Submit();return;
+        }
+        if(e.type==EventType.Repaint){
+            float height=Dock-8-y;
+            if(height>1){
+                var rect=R(17,y,386,height);
+                Box(15,y+3,390,height,"22416C46",21);
+                if(room.Glass){
+                    GUI.BeginGroup(rect);
+                    GUI.DrawTexture(new Rect(-rect.x,-rect.y,Screen.width,Screen.height),room.Glass);
+                    GUI.EndGroup();
+                }
+                Box(17,y,386,height,"E6F4FF99",18);
+                Box(17,y,386,2,"FFFFFFED",1);
+            }
+            if(height>36){
+                Box(32,y+35,356,1,"FFFFFFA9");
+                Dot(39,y+18,7,room.Connected?Teal:"EEA35C");
+                Text("大肥鱼",48,y+1,62,34,14,Ink,true);
+                Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):room.Connected?"DeepSeek Flash":"未连接",112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
+                if(room.Memory.recent.Count>0)Text("复制回复",272,y,83,36,11,"365DA6",true);
+                Text("×",358,y,44,34,20,Ink,true);
+            }
+            if(Slide>.98f){
+                Transcript(y+40,Dock-147-y);
+                Box(30,Dock-102,197,30,"D0DFF6",14);
+                Box(Deep?129:32,Dock-100,96,26,"FFFFFF",13);
+                Text("闲聊模式",32,Dock-101,96,28,12,Deep?Muted:"315ABB",!Deep);
+                Text("认真模式",129,Dock-101,96,28,12,Deep?"315ABB":Muted,Deep);
+                Text(room.Connected?"已填入  ·  密钥设置 ›":"配置 API Key  ›",233,Dock-102,154,30,12,"365DA6",true,TextAnchor.MiddleRight);
+                Box(30,Dock-67,296,40,"FFFFFFF5",15);
+                Box(332,Dock-67,59,40,room.Waiting?"BF6478":"4168C5",15);
+                Text(room.Waiting?"停止":"发送",332,Dock-67,59,40,14,"FFFFFF",true);
+                Text(ChatNotice??(room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"输入「记住：我喜欢蓝色」可在本机保存"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
+            }
+        }
+        if(Slide>.98f&&!room.Waiting){
+            if(composer==null){
+                composer=new GUIStyle(GUI.skin.textField){font=font,padding=new RectOffset(),wordWrap=false,alignment=TextAnchor.MiddleLeft,richText=false};
+                foreach(var state in new[]{composer.normal,composer.active,composer.focused,composer.hover}){
+                    state.background=null;state.textColor=C(Ink);
+                }
+            }
+            composer.fontSize=Mathf.RoundToInt(14*unit);
+            GUI.SetNextControlName("composer");
+            draft=GUI.TextField(R(42,Dock-65,272,36),draft,16000,composer);
+            if(e.type==EventType.Repaint&&draft.Length==0&&GUI.GetNameOfFocusedControl()!="composer")
+                Text(Deep?"想一起研究什么？":"跟大肥鱼说点什么…",42,Dock-65,270,36,13,Muted,false,TextAnchor.MiddleLeft);
+        }
+        if(e.type==EventType.Repaint)Navigation();
+    }
+    void Transcript(float top,float height)
+    {
+        if(height<=0)return;
+        if(wrap==null)wrap=new GUIStyle(GUI.skin.label){font=font,wordWrap=true,richText=false,padding=new RectOffset()};
+        wrap.fontSize=Mathf.RoundToInt(14*unit);
+        var rows=room.Memory.recent;
+        float cursor=0,answerStart=0;
+        void Bubble(bool user,string text,bool paint)
+        {
+            // Split long replies to keep each Unity text mesh small.
+            for(int start=0;start<text.Length;){
+                int n=Mathf.Min(text.Length-start,700);
+                if(char.IsHighSurrogate(text[start+n-1])&&start+n<text.Length)n--;
+                var content=new GUIContent(text.Substring(start,n));
+                float width=Mathf.Clamp(wrap.CalcSize(content).x/unit+24,48,277);
+                float bh=Mathf.Max(34,wrap.CalcHeight(content,(width-22)*unit)/unit+16);
+                float x=user?341-width:43;
+                if(paint&&cursor+bh>=0&&cursor<height){
+                    Box(x,cursor,width,bh,user?"456DCB":"FFFFFFF2",13);
+                    wrap.normal.textColor=C(user?"FFFFFF":Ink);
+                    GUI.Label(R(x+11,cursor+8,width-22,bh-12),content,wrap);
+                    if(start==0){
+                        Dot(user?364:20,cursor+16,29,user?"BDD6FF":"FFF8E9");
+                        if(user)Text("我",350,cursor+1,28,29,12,"37599B",true);
+                        else Icon(11,20,cursor+16,23);
+                    }
+                }
+                cursor+=bh+10;start+=n;
+            }
+        }
+        void Rows(bool paint){
+            if(rows.Count==0)Bubble(false,"来啦！今天想跟我聊什么？",paint);
+            foreach(var turn in rows){Bubble(true,turn.question,paint);answerStart=cursor;Bubble(false,turn.answer,paint);}
+            if(question!=null){Bubble(true,question,paint);Bubble(false,Deep?"让我仔细想想…":"嗯…",paint);}
+        }
+        Rows(false);
+        limit=Mathf.Max(0,cursor-height);
+        if(showAnswerStart){chatScroll=Mathf.Max(0,limit-answerStart);showAnswerStart=false;}
+        chatScroll=Mathf.Clamp(chatScroll,0,limit);
+        cursor=chatScroll-limit;
+        var viewport=R(18,top,384,height);
+        GUI.BeginGroup(viewport);
+        float oldX=ox,oldY=oy;ox=oy=0;
+        Rows(true);
+        ox=oldX;oy=oldY;GUI.EndGroup();
+        if(limit>0)Box(397,top+(height-22)*(1-chatScroll/limit),2,22,"7492BC",1);
+    }
+    void MemoryPanel(Vector2? pos)
+    {
+        var memory=room.Memory;
+        float y=(h-430)/2;
+        bool Hit(float x,float dy,float width,float height)=>pos.HasValue&&R(x,y+dy,width,height).Contains(pos.Value);
+        int total=longTab?memory.notes.Count:memory.recent.Count;
+        int max=Mathf.Max(0,(total-1)/3);
+        page=Mathf.Clamp(page,0,max);
+        if(detail!=null){
+            int pages=(detail.Length+79)/80;
+            if(pos.HasValue){
+                if(Hit(40,295,90,49))detailPage=Mathf.Max(0,detailPage-1);
+                else if(Hit(290,295,90,49))detailPage=Mathf.Min(pages-1,detailPage+1);
+                else if(Hit(40,0,340,48))detail=null;
+                return;
+            }
+            Box(-ox/unit,-oy/unit,Screen.width/unit,Screen.height/unit,"18285466");
+            Card(31,y,358,354,22);
+            Text("‹  返回记忆管理",48,y+4,160,40,14,Ink,true,TextAnchor.MiddleLeft);
+            var block=detail.Substring(detailPage*80,Mathf.Min(80,detail.Length-detailPage*80)).Replace("\n"," ").Replace("\r"," ");
+            for(int j=0;j<block.Length;j+=16)
+                Text(block.Substring(j,Mathf.Min(16,block.Length-j)),53,y+62+j/16*35,320,32,14,Ink,false,TextAnchor.MiddleLeft);
+            Text("上一页",42,y+301,86,37,12,Muted);
+            Text($"{detailPage+1} / {pages}",134,y+301,150,37,13,Ink);
+            Text("下一页",292,y+301,86,37,12,Muted);
+            return;
+        }
+        if(pos.HasValue){
+            if(Hit(325,0,60,45)){Back();return;}
+            if(Hit(40,44,340,38)){longTab=pos.Value.x>ox+210*unit;page=0;confirmClear=false;return;}
+            if(Hit(146,307,128,39)&&total>0){
+                if(!confirmClear){confirmClear=true;return;}
+                if(longTab)memory.Edit(null);else memory.recent.Clear();
+            }
+            confirmClear=false;
+            if(Hit(40,307,90,39))page--;
+            if(Hit(290,307,90,39))page++;
+            for(int i=0;i<3;i++){
+                int k=page*3+i;
+                if(k<total&&Hit(43,123+60*i,275,52)){
+                    detailPage=0;
+                    detail=longTab?memory.notes[k]:"我："+memory.recent[total-1-k].question+"    大肥鱼："+memory.recent[total-1-k].answer;
+                    return;
+                }
+                if(k<total&&Hit(319,123+60*i,58,52)){
+                    if(longTab)memory.Edit(null,k);else memory.recent.RemoveAt(total-1-k);
+                    break;
+                }
+            }
+            return;
+        }
+        Box(-ox/unit,-oy/unit,Screen.width/unit,Screen.height/unit,"18285466");
+        Card(31,y,358,354,22);
+        Text("记忆管理",90,y+6,240,34,17,Ink,true);
+        Text("×",327,y+3,50,40,23,Muted,true);
+        Box(longTab?210:44,y+44,166,36,"DDEBFF",13);
+        Text("短时记忆  "+memory.recent.Count+"/12",44,y+44,166,36,13,Ink,!longTab);
+        Text("长期记忆  "+memory.notes.Count+"/32",210,y+44,166,36,13,Ink,longTab);
+        Text(memory.Warning??(longTab?"本机保存 · 发送时附带 · 聊天输入「记住：…」添加":"本次会话最近 12 轮，退出应用清除"),35,y+81,350,24,11,Muted);
+        Text("两类记忆独立管理，删除一处不会清除另一处",35,y+101,350,20,10,Muted);
+        if(total==0)Text("这里还没有记忆",50,y+157,320,90,15,Muted);
+        for(int i=0;i<3&&page*3+i<total;i++){
+            int k=page*3+i;
+            var line=longTab?memory.notes[k]:memory.recent[total-1-k].question;
+            float row=y+123+i*60;
+            Box(43,row,334,55,"EAF3FC",11);
+            line=line.Replace("\n"," ").Replace("\r"," ");
+            string excerpt=line.Length>40?line.Substring(0,39)+"…":line;
+            if(excerpt.Length>20)excerpt=excerpt.Insert(20,"\n");
+            Text(excerpt,52,row,265,55,12,Ink,false,TextAnchor.MiddleLeft);
+            Text("删除",320,row,56,55,12,"AF4662",true);
+        }
+        Text("上一页",42,y+307,86,37,12,Muted);
+        Text(confirmClear?"确认清空":$"清空此类  {page+1}/{max+1}",130,y+307,160,37,12,"AF4662",true);
+        Text("下一页",292,y+307,86,37,12,Muted);
+    }
+}

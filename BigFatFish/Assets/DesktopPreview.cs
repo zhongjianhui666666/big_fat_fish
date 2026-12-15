@@ -169,6 +169,56 @@ public class DesktopPreview : MonoBehaviour
             Debug.Log($"Console checks failed: {errors}, show IDs: {seen.Count}");
             Application.Quit(errors==0?0:1);yield break;
         }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-chatCheck")>=0){
+            Application.runInBackground=true;
+            var bounds=Screen.safeArea;
+            float u=Mathf.Min(bounds.width/420,bounds.height/475);
+            void Click(float x,float bottom)=>room.Hud.Click(new Vector2(bounds.center.x+(x-210)*u,bounds.yMin+bottom*u));
+            bool film=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0;
+            if(film){StartCoroutine(Record());yield return new WaitForSeconds(.65f);}
+            Click(133,45);
+            yield return Snap("Rising","Idle",.08f);
+            yield return Snap("Glass","Idle",.85f);
+            var temp=System.IO.Path.Combine(Application.temporaryCachePath,"memory-"+System.Guid.NewGuid()+".json");
+            var saved=ChatMemory.Load(temp);
+            if(!saved.Edit("蓝莓")||!saved.Edit("鲸鱼")||ChatMemory.Load(temp).notes.Count!=2)errors++;
+            if(!saved.Edit(null,0)||ChatMemory.Load(temp).notes.Count!=1)errors++;
+            if(!saved.Edit(null)||ChatMemory.Load(temp).notes.Count!=0)errors++;
+            System.IO.File.Delete(temp);
+            room.SendChat("记住：我喜欢蓝莓布丁");
+            if(room.Memory.notes.Count!=1||room.Memory.recent.Count!=1)errors++;
+            if(film)yield return new WaitForSeconds(1.86f);
+            room.AcceptChat("你还记得我喜欢什么吗？",PetDialogue.Intent.Shy,"当然是蓝莓布丁！这次我保证不偷吃。");
+            yield return Snap("Chatting","Idle",1.25f);
+            Click(173,166);
+            if(!room.Hud.Deep)errors++;
+            if(film){
+                yield return new WaitForSeconds(.65f);
+                room.AcceptChat("13 × 17 怎么心算？",PetDialogue.Intent.Speak,"把 17 拆成 10 和 7 就好啦。\\n13 × 10 = 130，13 × 7 = 91。\\n合起来是 221！".Replace("\\n","\n"));
+                yield return new WaitForSeconds(2.6f);
+                EndRecording();
+            }
+            var path=System.IO.Path.GetDirectoryName(Application.dataPath);
+            foreach(bool deep in new[]{false,true}){
+                var request=PetDialogue.Payload(deep?"13 × 17 等于多少？再说出我喜欢的甜品。":"我喜欢的甜品是什么？",room.Life,room.Memory,deep);
+                if(!request.Contains("蓝莓布丁")||!request.Contains(deep?"enabled":"disabled"))errors++;
+                System.IO.File.WriteAllText(System.IO.Path.Combine(path,deep?"deep.json":"light.json"),request);
+            }
+            if(!PetDialogue.AnswerText("{\"choices\":[{\"message\":{\"content\":\"[shy] 好吃！\"}}]}",false,out var action,out var value)||value!="好吃！"||action!=PetDialogue.Intent.Shy)errors++;
+            room.AcceptChat("怎么解这道题？",PetDialogue.Intent.Speak,new string('鱼',1250));
+            yield return Snap("LongReply","Idle",.38f);
+            Click(160,235);room.Hud.ScrollChat(new Vector2(bounds.center.x,bounds.yMin+350*u));
+            yield return Snap("Scroll","Idle",.1f);
+            Click(364,45);Click(283,323);
+            if(room.Hud.Current!=PetHud.Panel.Memory)errors++;
+            yield return Snap("Notes","Idle",.4f);
+            room.Hud.Close();
+            for(int i=0;i<15;i++)room.Memory.Add("a","b");
+            if(room.Memory.recent.Count!=12)errors++;
+            room.Memory.Edit(null);
+            if(room.Memory.notes.Count!=0||room.AtGlass)errors++;
+            Debug.Log("Chat checks failed: "+errors);Application.Quit(errors);yield break;
+        }
         bool acting=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-acting")>=0;
         bool dances=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-dances")>=0;
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&(acting||dances||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0))
@@ -406,8 +456,8 @@ public class DesktopPreview : MonoBehaviour
         Button(56,45,PetHud.Panel.Feed);
         yield return Snap("Feed","Idle",.26f);
         Button(133,45,PetHud.Panel.Chat);
-        yield return Snap("Chat","Idle",.25f);
-        Button(210,135,PetHud.Panel.Key);
+        yield return Snap("Chat","Idle",1f);
+        Button(362,126,PetHud.Panel.Key);
         room.Hud.Back();
         if(room.Hud.Current!=PetHud.Panel.Chat)errors++;
         Button(287,45,PetHud.Panel.Diary);
