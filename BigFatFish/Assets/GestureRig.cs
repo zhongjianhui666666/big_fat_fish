@@ -5,6 +5,18 @@ public partial class FishRoom
     Transform elbowL,elbowR,earL,earR,tuft,tail,fringeL,fringeR;
     float gather,cheek,clap,beckon,headTurn,finFollow,finVelocity,previousTilt;
     float bowlReach,bowlHeight;
+    // Constant animation tracks may be stripped. Restore local rotations before
+    // Animator sampling so a procedural offset never becomes next frame's input.
+    readonly Transform[] accents=new Transform[6];
+    readonly Quaternion[] beforeAccent=new Quaternion[6];
+    int accentCount;
+    void RestoreAccents()
+    {
+        while(accentCount>0){
+            int i=--accentCount;
+            if(accents[i])accents[i].localRotation=beforeAccent[i];
+        }
+    }
     void BindGestures()
     {
         foreach(Transform b in actor.GetComponentsInChildren<Transform>()){
@@ -89,12 +101,16 @@ public partial class FishRoom
         float flick=perk*beat+2.7f*Mathf.Sin(Time.time*3.1f);
         if(InStudio)return;
         void Turn(Transform part,Vector3 axis,float angle){
-            if(part)part.rotation=Quaternion.AngleAxis(angle,axis)*part.rotation;
+            if(!part)return;
+            accents[accentCount]=part;
+            beforeAccent[accentCount++]=part.localRotation;
+            part.rotation=Quaternion.AngleAxis(angle,axis)*part.rotation;
         }
         var forward=-actor.transform.forward;
         Turn(earL,forward,flick+.44f*lag);Turn(earR,forward,-flick+.44f*lag);
         Turn(tuft,forward,lag*.88f+beat*perk*.56f);
-        Turn(fringeL,forward,.26f*lag);Turn(fringeR,forward,.26f*lag);
+        float swing=Mathf.Clamp(.15f*lag,-2f,2f);
+        Turn(fringeL,forward,swing);Turn(fringeR,forward,swing);
         float wag=b.face==Look.Beam||b.face==Look.OpenSmile?14:4;
         Turn(tail,Vector3.up,Mathf.Sin(Time.time*5.8f)*wag+.34f*lag);
     }

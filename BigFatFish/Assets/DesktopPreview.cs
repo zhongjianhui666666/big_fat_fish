@@ -124,6 +124,28 @@ public class DesktopPreview : MonoBehaviour
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&(acting||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0))
             StartCoroutine(Record());
         yield return Snap("Home","Idle",.6f);
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-fringeCheck")>=0){
+            var bones=room.GetComponentsInChildren<Transform>();
+            var left=System.Array.Find(bones,x=>x.name=="LiuHai.L");
+            var right=System.Array.Find(bones,x=>x.name=="LiuHai.R");
+            if(!left||!right){Debug.LogError("Missing fringe");Application.Quit(1);yield break;}
+            var l=left.localRotation;var r=right.localRotation;
+            float peak=0;
+            float Drift()=>Mathf.Max(Quaternion.Angle(l,left.localRotation),Quaternion.Angle(r,right.localRotation));
+            Time.captureFramerate=60;
+            for(int i=0;i<6;i++){
+                room.Perform(Show.Squint);
+                for(int j=0;j<60;j++){
+                    yield return new WaitForEndOfFrame();
+                    peak=Mathf.Max(peak,Drift());
+                    if(j==43&&i==5)ScreenCapture.CaptureScreenshot("Wink.png");
+                }
+            }
+            yield return Snap("AfterWink","Idle",1.4f);
+            Debug.Log($"Fringe peak {peak:F3} settled {Drift():F3}");
+            Application.Quit(peak>2.1f||Drift()>.25f||errors>0?1:0);
+            yield break;
+        }
         void Button(float x,float bottom,PetHud.Panel expected)
         {
             var safe=Screen.safeArea;

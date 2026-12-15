@@ -371,6 +371,7 @@ public partial class FishRoom : MonoBehaviour
     }
     void Update()
     {
+        RestoreAccents();
         if(paused)return;
         RemoveOffset();
         FitScreen();
