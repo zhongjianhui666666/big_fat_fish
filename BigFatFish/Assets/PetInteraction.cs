@@ -75,7 +75,7 @@ public partial class FishRoom
         Life.lastTouch=Life.clock;
         bool repeat=Life.clock-Life.lastStroke<6;
         Life.strokes++;Life.lastStroke=Life.clock;
-        Perform(repeat?Pick(Show.Purr,Show.Tickled):Show.Pat,true);
+        Perform(repeat?Pick(Show.Purr,Show.Bashful):Show.Pat,true);
         Life.Feel("开心",55);Save();
     }
     void Reveal()
@@ -108,6 +108,14 @@ public partial class FishRoom
         Save();
     }
     Vector2 PixelFromDelta(Vector2 d)=>(Vector2)View.WorldToScreenPoint(PetPosition)+d*(actor.transform.localScale.x*View.pixelHeight/(2*View.orthographicSize));
+    public void ShareMeal()
+    {
+        if(Activity=="Sleep"||Activity=="Wake"||Activity=="Climb"||Life.caught||InStudio){
+            Say("等我一小会儿哦。");return;
+        }
+        Play("Idle",0);Life.lastShare=Life.clock;Life.lastTouch=Life.clock;
+        Perform(Show.Share);Save();
+    }
     public void BeginDrawing()
     {
         if(Activity=="Sleep"||Activity=="Wake"||Activity=="Climb"||Life.caught)return;
@@ -134,6 +142,7 @@ public partial class FishRoom
         Offer("Jump",sleepy?.3f:1);Offer("Read",2);Offer("Walk",2);
         if(now-Life.lastNap>=150)Offer("Bed",sleepy?4:1);
         if(now-Life.lastHide>=180)Offer("Hide",1.5f);
+        if(Life.fullness>=70&&now-Life.lastShare>=300)Offer("Share",2.4f);
         if(now-Life.lastDraw>=120)Offer("Draw",3);
         if(Life.energy>30)Offer("Game",1.4f);
         Life.lastRoutine=pick;
@@ -141,6 +150,7 @@ public partial class FishRoom
             case "Bed":case "Read":Visit(pick);break;
             case "Game":Visit("Game",true);break;
             case "Walk":Walk(Home+Vector3.right*(PetPosition.x>0?-.36f:.36f));break;
+            case "Share":Life.lastShare=now;Perform(Show.Share);break;
             case "Draw":BeginDrawing();break;
             case "Hide":Life.lastHide=now;Perform(Show.Hide);break;
             case "Jump":Perform(Show.Leap);break;

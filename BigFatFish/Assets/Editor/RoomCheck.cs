@@ -147,7 +147,7 @@ public static class RoomCheck
                     var screen=new Vector2(point.x*Screen.width,point.y*Screen.height);
                     room.Pointer(screen,true);room.Release(screen+Vector2.right*Screen.width*.095f);break;
                 case 1 when t>.45f:
-                    Check(Weight("happy")>80,"Head pat");
+                    Check(Weight("happyEyes")>80&&Weight("smirk")>65,"Independent smile and happy eyes");
                     Capture("Happy");
                     Tap(0,.26f);step=19;break;
                 case 20 when t>.27f:

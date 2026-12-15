@@ -117,6 +117,7 @@ public sealed class PetHud
             bool cake=Hit(16,Dock-77,133,62), sweet=Hit(149,Dock-77,133,62);
             Close();
             if(cake||sweet)room.Feed(sweet);
+            else if(Hit(282,Dock-77,122,62))room.ShareMeal();
             return true;
         }
         if(Current==Panel.Echo){
@@ -203,7 +204,16 @@ public sealed class PetHud
     {
         float y=Dock-77;
         Dot(56,y+59,16,"FFFFFF");
-        Card(16,y,266,61,20);
+        Card(16,y,388,61,20);
+        Box(280,y+13,1,35,"E8DCD3");
+        Dot(306,y+30,42,"DBF3FB");
+        Dot(306,y+26,25,"FFFDF2");Dot(300,y+28,18,"FFF9DD");Dot(312,y+28,17,"FFFCED");
+        Box(293,y+27,26,14,"5C8DC5",7);
+        Box(291,y+26,30,4,"3E579B",2);
+        Box(301,y+40,10,3,"3E579B",1);
+        Dot(306,y+35,5,"FFE9AB");
+        Text("一起吃",328,y+10,68,22,14,Ink,true);
+        Text("分享热饭",328,y+31,68,19,12,"417CA6",true);
         Box(148,y+13,1,35,"E8DCD3");
         for(int i=0;i<2;i++)
         {
@@ -398,6 +408,7 @@ public sealed class PetHud
     void Message()
     {
         string msg=room.SaveError?"存档写入失败，请检查可用空间":Time.time<room.MessageEnd?room.Message:null;
+        if(room.Offering&&msg==null)msg="轻点饭碗，接过她的心意";
         if(room.Activity=="Sleep")msg="Z z z …    轻点唤醒";
         if(room.Activity=="Caught"&&room.Performance==Show.None&&msg==null)msg="……你什么都没看见！";
         if(room.PlayingTogether&&room.Stars<3)

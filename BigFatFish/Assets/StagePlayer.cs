@@ -10,14 +10,13 @@ public partial class FishRoom
     public float ShowTime=>stage.Time;
     Vector3 anchor,offset;
     float zoom,tilt,arms,lean,turn,lift,mirror=1,idleLook;
-    int angry,sad,relaxed,wink,aa;
     bool reconcile;
     AudioSource speaker;
     readonly Dictionary<Chime,AudioClip> sounds=new Dictionary<Chime,AudioClip>();
     void BindStage(Mesh mesh)
     {
-        angry=mesh.GetBlendShapeIndex("angry");sad=mesh.GetBlendShapeIndex("sad");
-        relaxed=mesh.GetBlendShapeIndex("relaxed");wink=mesh.GetBlendShapeIndex("blinkLeft");aa=mesh.GetBlendShapeIndex("aa");
+        BindFace(mesh);
+        BindGestures();
         speaker=gameObject.AddComponent<AudioSource>();
         speaker.playOnAwake=false;
         stage.Enter+=Cue;
@@ -71,7 +70,10 @@ public partial class FishRoom
         RemoveOffset();
         Room.pad.gameObject.SetActive(false);
         Room.pencil.gameObject.SetActive(false);
-        tilt=lean=arms=lift=turn=zoom=0;
+        Room.bowl.gameObject.SetActive(false);
+        bowlHeight=bowlReach=0;
+        tilt=lean=arms=lift=turn=0;
+        if(InStudio)zoom=0;
     }
     void RemoveOffset()
     {
@@ -101,6 +103,11 @@ public partial class FishRoom
         float bob=0;
         bool hidden=false;
         switch(m){
+            case Motion.Gather:headZ=side*(6+2*w);pitch=-1;bank=side*3;break;
+            case Motion.Cheek:headZ=side*(9+5*arc);pitch=-4;bank=side*2;break;
+            case Motion.Beckon:headZ=side*6;bob=.088f*arc;bank=w*3;break;
+            case Motion.Present:headZ=b.face==Look.Doubt?side*13:b.face==Look.Warm?side*6:0;pitch=-3;break;
+            case Motion.Nest:pitch=b.face==Look.Focus?9:-2;headZ=side*4;break;
             case Motion.Tilt:headZ=17*side;bank=4*side;pitch=-4;break;
             case Motion.Fold:yaw=side*37;headZ=-side*13;pitch=-13;raise=-18;break;
             case Motion.Shield:raise=69;pitch=9;bank=w*6;break;
@@ -111,7 +118,7 @@ public partial class FishRoom
             case Motion.Duck:pitch=19;headZ=side*8;bank=side*5;break;
             case Motion.Yawn:pitch=-18;raise=85*arc;bank=6*w;break;
             case Motion.Bounce:bob=.17f*Mathf.Abs(Mathf.Sin(2*Mathf.PI*p));raise=76;bank=w*8;break;
-            case Motion.Clap:raise=46+18*w;bob=.025f*Mathf.Abs(w);break;
+            case Motion.Clap:bob=.022f*Mathf.Sin(2*p*Mathf.PI)*Mathf.Sin(2*p*Mathf.PI);headZ=side*6;break;
             case Motion.Shimmy:bank=8*w;headZ=-5*w;yaw=18*w;raise=25;break;
             case Motion.Sniff:headZ=w*10;pitch=11+6*w;yaw=32*Mathf.Sin(t*4);break;
             case Motion.Sneak:pos.x+=side*.21f*Mathf.Sin(p*Mathf.PI);bank=4*w;pitch=10;yaw=12*w;break;
@@ -146,13 +153,16 @@ public partial class FishRoom
         float k=1-Mathf.Exp(-dt*14);
         tilt=Mathf.Lerp(tilt,headZ,k);lean=Mathf.Lerp(lean,pitch,k);arms=Mathf.Lerp(arms,raise,k);
         turn=Mathf.Lerp(turn,yaw,k);lift=Mathf.Lerp(lift,bank,k);
-        zoom=Mathf.Lerp(zoom,b.zoom,1-Mathf.Exp(-dt*7));
-        if(!InStudio)View.orthographicSize*=1-zoom;
+        float targetZoom=hud==null||!hud.IsOpen?b.zoom:0;
+        zoom=Mathf.Lerp(zoom,targetZoom,1-Mathf.Exp(-dt*6));
+        if(zoom<.001f)zoom=0;
         heading+=turn;roll+=lift;
         pos.y+=bob;
         offset=pos-anchor;
         actor.transform.position=pos;
         if(hidden)air=2;else air=Mathf.Max(air,Mathf.Clamp01(bob*4));
+        if(b.prop==Item.Rice)heading=180;
+        PresentBowl(scale);
         var pad=Room.pad;
         bool drawing=b.prop==Item.Pad;
         pad.gameObject.SetActive(drawing);
@@ -185,22 +195,5 @@ public partial class FishRoom
             bone.rotation=Quaternion.AngleAxis(arms*side,Vector3.forward)*bone.rotation;
         }
         Arm(armL,1);Arm(armR,-1);
-    }
-    void Expression(ref float joy,ref float close,ref float chew)
-    {
-        Beat b=stage.Cue;
-        float f=Mathf.SmoothStep(0,1,stage.Time*7);
-        float wave=Mathf.Abs(Mathf.Sin(stage.Time*10));
-        float Weight(Look type)=>b.face==type?f:0;
-        joy=Mathf.Max(joy,Weight(Look.Smile));
-        close=Mathf.Max(close,Weight(Look.Shut));
-        float speech=Weight(Look.Talk)*wave;
-        chew=Mathf.Max(chew,Weight(Look.Wonder)*83);
-        if(Echo!=null&&Echo.Repeating)chew=76*Mathf.Abs(Mathf.Sin(Time.time*17));
-        if(b.face==Look.Chew)chew=wave*85;
-        void Morph(int i,float w){if(i>=0)face.SetBlendShapeWeight(i,100*w);}
-        Morph(angry,Weight(Look.Glare));Morph(sad,Weight(Look.Hurt));
-        Morph(wink,Weight(Look.Wink)*(1-close));Morph(relaxed,Weight(Look.Sleepy));
-        Morph(aa,Mathf.Max(speech*.69f,b.motion==Motion.Yawn?.78f*f:0));
     }
 }

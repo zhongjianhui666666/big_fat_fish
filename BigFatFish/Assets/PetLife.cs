@@ -12,7 +12,7 @@ public sealed class PetLife
     public int cakes,puddings,books,games,wins,naps,raids;
     // Optional fields keep version-one saves readable. Only completed rounds settle.
     public int streak,drawings,strokes;
-    public long lastHide,lastSearch,lastDraw,lastBoo,lastStroke,lastGrumble,lastNap;
+    public long lastHide,lastSearch,lastDraw,lastBoo,lastStroke,lastGrumble,lastNap,lastShare;
     public bool echoUnlocked,muted;
     public string lastRoutine;
     public void Round(int result)

@@ -96,7 +96,33 @@ public sealed class CabinMesh
     {
         Box(c,(x+x2)/2,(y+y2)/2,z,Vector2.Distance(new Vector2(x,y),new Vector2(x2,y2))+.0005f,size,size,0,Mathf.Atan2(y2-y,x2-x)*Mathf.Rad2Deg);
     }
-    // Pleated, tapered lampshade with an inset top.
+    public void RiceBowl()
+    {
+        // A turned porcelain profile, with an indigo foot and a thin gilt rim.
+        float[] radii={0,.054f,.054f,.062f,.092f,.119f,.135f,.141f,.143f,.142f,.137f,.133f,.126f,0};
+        float[] heights={-.092f,-.092f,-.077f,-.073f,-.059f,-.035f,-.005f,.023f,.029f,.033f,.036f,.033f,.011f,-.062f};
+        const int sides=48;
+        for(int j=1;j<radii.Length;j++)
+        for(int i=0;i<=sides;i++)
+        {
+            float angle=i*2*Mathf.PI/sides;
+            var axis=new Vector3(Mathf.Cos(angle),0,-Mathf.Sin(angle));
+            Vector3 normal=(axis*(heights[j]-heights[j-1])+Vector3.up*(radii[j-1]-radii[j])).normalized;
+            string color=j<=2?"446AAF":j==8?"7199D8":j==9?"E7AA57":"FFF9EC";
+            for(int k=j-1;k<=j;k++)Add(axis*radii[k]+Vector3.up*heights[k],normal,ColorOf(color));
+            int end=v.Count;
+            if(i>0)Quad(end-4,end-2,end-3,end-1);
+        }
+        Ball("~FFF4DC",0,.035f,0,.264f,.111f,.264f);
+        // Rice grains on a shallow dome, spread with a golden angle.
+        for(int i=0;i<106;i++){
+            float r=Mathf.Sqrt((i+.5f)/106)*.125f,a=i*2.39996f;
+            float y=.035f+.056f*Mathf.Sqrt(1-r*r/.0174f);
+            Ball(i%3==1?"~FFECD1":"~FFFBF1",Mathf.Sin(a)*r,y,Mathf.Cos(a)*r,.019f,.01f,.012f,i%5*13,i%7*23);
+        }
+        Pendant("5984CC",0,-.016f,-.134f,.022f);
+        for(int i=-1;i<=1;i+=2)Ball("~78ADE0",i*.041f,-.014f,-.126f,.012f,.012f,.009f);
+    }
     public void Shade(float x,float y,float z)
     {
         for(int j=0;j<2;j++)

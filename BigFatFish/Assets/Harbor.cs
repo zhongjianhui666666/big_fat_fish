@@ -270,7 +270,7 @@ public sealed class Harbor
         }
         m.Group(cabin,"Plants");
     }
-    public Transform pad,pencil;
+    public Transform pad,pencil,bowl;
     public Transform[] art;
     void Sketchbook(Transform parent)
     {
@@ -305,6 +305,18 @@ public sealed class Harbor
     void Snacks(Transform parent)
     {
         Sketchbook(parent);
+        m.RiceBowl();
+        bowl=m.Group(parent,"Star porcelain · supper");
+        var steam=new GameObject("Steam");
+        steam.transform.SetParent(bowl,false);
+        steam.transform.localPosition=new Vector3(0,.159f,-.04f);
+        var patch=new Mesh{name="Steam plane"};
+        patch.vertices=new[]{new Vector3(-.154f,-.104f,0),new Vector3(.154f,-.104f,0),new Vector3(-.154f,.104f,0),new Vector3(.154f,.104f,0)};
+        patch.uv=new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one};
+        patch.triangles=new[]{0,2,1,1,2,3};
+        steam.AddComponent<MeshFilter>().sharedMesh=patch;
+        steam.AddComponent<MeshRenderer>().sharedMaterial=new Material(Resources.Load<Shader>("Harbor/Steam"));
+        bowl.gameObject.SetActive(false);
         B("5E7ED7",0,0,0,.334f,.189f,.024f,.01f);
         for(int i=-1;i<=1;i+=2)
         {

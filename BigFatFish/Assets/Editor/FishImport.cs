@@ -19,6 +19,12 @@ class FishImport : AssetPostprocessor
         m.optimizeGameObjects = false;
         m.isReadable = false;
     }
+    void OnPostprocessModel(GameObject root)
+    {
+        if(assetPath!=Source)return;
+        var face=root.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(x=>x.sharedMesh.GetBlendShapeIndex("happy")>=0);
+        if(face)FishExpressions.Build(face.sharedMesh);
+    }
     public static void Split()
     {
         var m=(ModelImporter)AssetImporter.GetAtPath(Source);

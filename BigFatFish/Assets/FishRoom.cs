@@ -15,6 +15,7 @@ public partial class FishRoom : MonoBehaviour
     public bool SaveError {get;private set;}
     public bool Checking {get;private set;}
     public float Progress=>Mathf.Clamp01(elapsed/Mathf.Max(.01f,duration));
+    public bool Offering=>Performance==Show.Share&&stage.Index>=3&&stage.Index<=5;
     public float PetScale=>actor.transform.localScale.x;
     public Vector3 PetPosition=>actor.transform.position;
     GameObject studio;
@@ -72,6 +73,15 @@ public partial class FishRoom : MonoBehaviour
         {
             View.transform.rotation=Quaternion.Euler(20+11*portrait,0,0);
             View.transform.position=Vector3.up*(.58f-.15f*portrait)-View.transform.forward*4;
+            // Pull the framing toward her chest as the lens moves in. Apply it
+            // before input, so a touch is projected through the displayed shot.
+            if(zoom>0){
+                float follow=Mathf.SmoothStep(0,1,zoom/.36f);
+                Vector3 focus=PetPosition+Vector3.up*(PetScale*.45f);
+                Vector3 shift=focus-Vector3.up*(.58f-.15f*portrait);
+                View.transform.position+=Vector3.ProjectOnPlane(shift,View.transform.forward)*follow;
+                View.orthographicSize*=1-zoom;
+            }
             Room.rug.localScale=new Vector3(1,1,1+.29f*portrait);
             Room.rug.localPosition=new Vector3(0,0,-.09f-.46f*portrait);
             Shader.SetGlobalVector("_RugBounds",new Vector4(0,Room.rug.TransformPoint(0,0,-.54f).z,1.09f,.81f*Room.rug.localScale.z));
@@ -177,7 +187,7 @@ public partial class FishRoom : MonoBehaviour
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio)Catch();}
     }
     void OnApplicationQuit()=>Save();
-    void Say(string s,float seconds=2.6f){Message=s;MessageEnd=Time.time+seconds;}
+    void Say(string s,float seconds=2.6f){sayTime=Time.time;Message=s;MessageEnd=Time.time+seconds;}
     void HideProps()
     {
         Room.book.gameObject.SetActive(false); Room.band.gameObject.SetActive(false);
@@ -310,6 +320,10 @@ public partial class FishRoom : MonoBehaviour
         if(!InStudio)
         {
             if(Activity=="Caught"){Explain();return;}
+            if(Performance==Show.Share&&stage.Index>=1&&stage.Index<=6&&Hit(pixel,Room.bowl.position,.44f*PetScale,.32f*PetScale)){
+                Life.Note("把热饭分给了你");Life.Feel("超开心",90);
+                Perform(Show.Gift);Save();return;
+            }
             if(Hiding){Reveal();return;}
             if(Activity=="Idle"&&OnPet(pixel)){Poke(Offset(pixel)/actor.transform.localScale.x);return;}
             if(Hit(pixel,Harbor.Lamp,.26f,.34f)){ToggleNight();return;}
@@ -489,19 +503,21 @@ public partial class FishRoom : MonoBehaviour
     }
     void LateUpdate()
     {
-        if(Activity=="Stomp")return;
-        if(stage.Cue.motion==Motion.Stamp){
-            if(angry>=0)face.SetBlendShapeWeight(angry,100);
+        if(Activity=="Stomp"||stage.Cue.motion==Motion.Stamp){
+            ClearPerformanceFace();
+            if(Activity!="Stomp"&&angry>=0)face.SetBlendShapeWeight(angry,100);
             return;
         }
         AddPose();
+        Gestures();
         petTime=Mathf.Max(0,petTime-Time.deltaTime);
         float joy=Mathf.Clamp01(Mathf.Min(petTime,1.25f-petTime)*5);
         if(Activity=="Jump")joy=Mathf.Clamp01(Mathf.Sin(elapsed*Mathf.PI*.5f));
-        float close=Mathf.Clamp01(1-Mathf.Abs(Time.time-nextBlink)/.11f);
+        float since=Time.time-nextBlink;
+        float close=Mathf.SmoothStep(0,1,1-Mathf.Abs(since)/(since<0?.066f:.112f));
         if(Time.time>nextBlink+.11f)nextBlink=Time.time+Random.Range(2.4f,5.1f);
         if(Activity=="Sleep")close=1;
-        if(!InStudio&&head&&Activity=="Idle")
+        if(!InStudio&&head&&(Activity=="Idle"||Activity=="Eat"||Activity=="Caught"))
             head.rotation=Quaternion.AngleAxis(-6-6*portrait,actor.transform.right)*head.rotation;
         if(Activity=="Read"||Activity=="Game"||Activity=="Eat"||stage.Cue.prop==Item.Crumbs||stage.Cue.prop==Item.Pad)
         {
@@ -532,18 +548,8 @@ public partial class FishRoom : MonoBehaviour
                 }
                 Reach(armL,handL);Reach(armR,handR);
             }
-            if(head)head.rotation=Quaternion.AngleAxis((game?-7:10)+2*wave,actor.transform.right)*head.rotation;
+            if(head)head.rotation=Quaternion.AngleAxis((game?-7:Activity=="Read"?10:3)+2*wave,actor.transform.right)*head.rotation;
         }
-        float chew=0;
-        Expression(ref joy,ref close,ref chew);
-        face.SetBlendShapeWeight(mouth,chew);
-        gaze=Vector2.MoveTowards(gaze,Time.time<lookUntil?targetGaze:Vector2.zero,Time.deltaTime*5);
-        face.SetBlendShapeWeight(happy,joy*95);
-        face.SetBlendShapeWeight(blink,close*100*(1-joy));
-        float strength=(1-joy)*(1-close)*55;
-        face.SetBlendShapeWeight(left,Mathf.Max(0,gaze.x)*strength);
-        face.SetBlendShapeWeight(right,Mathf.Max(0,-gaze.x)*strength);
-        face.SetBlendShapeWeight(up,Mathf.Max(0,gaze.y)*strength);
-        face.SetBlendShapeWeight(down,Activity=="Read"?50:Mathf.Max(0,-gaze.y)*strength);
+        Expression(joy,close);
     }
 }

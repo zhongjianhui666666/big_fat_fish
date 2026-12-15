@@ -1,4 +1,4 @@
-# BigFatFish · v0.4 大肥鱼的日常演出
+# BigFatFish · v0.5 一起吃饭
 
 用 Unity 2022.3.62f3c1 打开 `BigFatFish/`，打开 `Assets/Room.unity`，把 Game 视图调为竖屏，按 Play。房间和角色在运行时生成。场景使用内置渲染管线和自定义卡通着色器，无需安装 URP。宠物、手账和房间互动均在本地运行。
 
@@ -11,6 +11,7 @@
 | 点击位置 | 会发生什么 |
 |---|---|
 | 喂食 → 鱼饼 / 布丁 | 饱食 +30 / +15。生气时吃布丁有和解台词。饱食到顶就不再消耗食物 |
+| 喂食 → 一起吃 | 她把热饭递到面前。点碗接下，她会眯眼拍手。等一会儿，她会自己吃掉。两种结果都不改变饱食度 |
 | 床 | 爬上床打盹，睡满 12 秒增加 24 精力，睡着时可以点醒 |
 | 书桌左侧的小本子 | 拿出画板画鲸鱼，画完给你看 |
 | 小游戏 → 井字棋 | 你执蓝圈先手。她会观察局面、庆祝、闹脾气。完成一局后，设置中可找到回声贝壳 |
@@ -25,7 +26,7 @@
 
 ## Windows 互动预览
 
-桌面上的「大肥鱼 · 互动预览」直接打开本地 `build/Windows-0.4/BigFatFish.exe`。保留程序同目录的资源、运行库和 `build/BigFatFish.ico`。程序默认进入卧室，支持鼠标点击。
+桌面上的「大肥鱼 · 互动预览」直接打开本地 `build/Windows-0.5/BigFatFish.exe`。保留程序同目录的资源、运行库和 `build/BigFatFish.ico`。程序默认进入卧室，支持鼠标点击。
 
 | 按键 | 功能 |
 |---|---|
@@ -86,10 +87,10 @@ Invoke-FishEditor 'Prototype.Build' '-quit'
 
 ## Android
 
-在 Unity 菜单选择 **BigFatFish → Build Android**。输出到仓库根目录下的 `build/BigFatFish-0.4.apk`，包名 `com.bigfatfish.pet`，ARM64、IL2CPP、最低 API 26、目标 API 35，使用本机调试签名。此环境的 Android Gradle 插件 7.4.2 对 API 35 会发出兼容性警告。
+在 Unity 菜单选择 **BigFatFish → Build Android**。输出到仓库根目录下的 `build/BigFatFish-0.5.apk`，包名 `com.bigfatfish.pet`，ARM64、IL2CPP、最低 API 26、目标 API 35，使用本机调试签名。此环境的 Android Gradle 插件 7.4.2 对 API 35 会发出兼容性警告。
 
 ## 检查
 
-`RoomCheck.Run` 先检查饱食结算、时钟回拨、偷吃、冷却和备份恢复，再进入 Play Mode 检查角色与卧室。Windows 独立程序带 `-petCheck` 启动时会用独立内存状态执行底栏、家具、小游戏、投喂与手账测试，在程序目录输出截图，结束时退出。加上 `-uiCheck` 只跑菜单和昼夜预览。测试不改用户存档。
+`RoomCheck.Run` 先检查饱食结算、时钟回拨、偷吃、冷却和备份恢复，再进入 Play Mode 检查角色与卧室。Windows 独立程序带 `-petCheck` 启动时会用独立内存状态执行底栏、家具、小游戏、投喂与手账测试，在程序目录输出截图，结束时退出。加上 `-uiCheck` 只跑菜单和昼夜预览。加上 `-acting` 可单独检查表情、摸头和递碗的两种结局。测试不改用户存档。
 
 真机验收需另测触摸、横竖屏锁定、断网冷启动、切后台再返回、发热和十分钟帧率。编辑器帧率不能代表手机表现。

@@ -120,7 +120,8 @@ public class DesktopPreview : MonoBehaviour
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir,label+".png"),tex.EncodeToPNG());
             Destroy(tex);
         }
-        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0)
+        bool acting=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-acting")>=0;
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0&&(acting||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0))
             StartCoroutine(Record());
         yield return Snap("Home","Idle",.6f);
         void Button(float x,float bottom,PetHud.Panel expected)
@@ -129,6 +130,61 @@ public class DesktopPreview : MonoBehaviour
             float u=Mathf.Min(safe.width/420,safe.height/475);
             room.Pointer(new Vector2(safe.center.x+(x-210)*u,safe.yMin+bottom*u),true);
             if(room.Hud.Current!=expected){Debug.LogError($"Menu {room.Hud.Current} expected {expected}");errors++;}
+        }
+        if(acting){
+            var face=System.Array.Find(room.GetComponentsInChildren<SkinnedMeshRenderer>(),r=>r.sharedMesh.blendShapeCount>5);
+            float Weight(string key)=>face.GetBlendShapeWeight(face.sharedMesh.GetBlendShapeIndex(key));
+            void Check(bool valid,string label){if(!valid)errors++;Debug.Log($"ACT {label} {valid} {room.Performance}");}
+            room.Perform(Show.Hello);
+            yield return Snap("Wave","Idle",.74f);
+            Check(Weight("laugh")>75&&Weight("happyEyes")<15,"open smile");
+            yield return Snap("Laugh","Idle",.54f);
+            Check(Weight("happyEyes")>75,"beaming");
+            yield return Snap("Together","Idle",.69f);
+            yield return new WaitForSeconds(.83f);
+            room.Perform(Show.Curious);
+            yield return Snap("Question","Idle",1.05f);
+            yield return new WaitForSeconds(.65f);
+            var pt=scene.WorldToViewportPoint(room.PetPosition+Vector3.up*.87f);
+            var start=new Vector2(pt.x*Screen.width,pt.y*Screen.height);
+            room.Pointer(start,true);room.Release(start+Vector2.right*Screen.width*.092f);
+            yield return Snap("Pat","Idle",.51f);
+            Check(room.Performance==Show.Pat,"stroke");
+            yield return new WaitForSeconds(.92f);
+            Button(56,45,PetHud.Panel.Feed);
+            yield return Snap("Meals","Idle",.45f);
+            Button(340,122,PetHud.Panel.Closed);
+            yield return Snap("Nest","Idle",1.33f);
+            yield return Snap("Offer","Idle",.76f);
+            Check(room.Offering&&room.Room.bowl.gameObject.activeSelf,"offer");
+            yield return Snap("Rice","Idle",1.43f);
+            yield return Snap("Waiting","Idle",1.76f);
+            Tap(room.Room.bowl.position);
+            yield return Snap("Gift","Idle",.21f);
+            Check(room.Performance==Show.Gift,"accepted");
+            yield return Snap("Applause","Idle",.84f);
+            Check(!room.Room.bowl.gameObject.activeSelf,"prop removed");
+            yield return Snap("Wink","Idle",1.3f);
+            yield return new WaitForSeconds(1.01f);
+            room.Perform(Show.Huffy);
+            yield return Snap("Pout","Idle",.86f);
+            yield return new WaitForSeconds(.81f);
+            room.Feed(true);
+            yield return Snap("Pudding","Eat",.49f);
+            yield return Snap("Yum","Eat",.87f);
+            yield return new WaitForSeconds(1.48f);
+            room.Perform(Show.Bashful);
+            yield return Snap("Shy","Idle",.77f);
+            yield return Snap("Thanks","Idle",.98f);
+            yield return new WaitForSeconds(.73f);
+            EndRecording();
+            room.ShareMeal();
+            yield return Snap("Timeout","Idle",7.48f);
+            Check(room.Performance==Show.Share&&room.Room.bowl.gameObject.activeSelf,"kept bowl");
+            yield return new WaitForSeconds(3.1f);
+            Check(!room.Room.bowl.gameObject.activeSelf,"timeout cleanup");
+            Debug.Log("Acting checks failed: "+errors);
+            Application.Quit(errors==0?0:1);yield break;
         }
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-stageCheck")>=0)
         {
