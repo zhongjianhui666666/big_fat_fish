@@ -159,7 +159,8 @@ public static class Prototype
     }
     public static void Init(){Prepare();Preview();}
     [MenuItem("BigFatFish/Build Windows preview")]
-    public static void Windows()
+    public static void Windows()=>WindowsPlayer(ScenePath,"../build/Windows-0.5");
+    static void WindowsPlayer(string scene,string folder)
     {
         if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -167,21 +168,59 @@ public static class Prototype
         PlayerSettings.defaultScreenHeight=828;
         PlayerSettings.resizableWindow=true;
         PlayerSettings.bundleVersion="0.5.0";
-        Directory.CreateDirectory("../build/Windows-0.5");
-        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/Windows-0.5/BigFatFish.exe",
+        Directory.CreateDirectory(folder);
+        var report=BuildPipeline.BuildPlayer(new[]{scene},folder+"/BigFatFish.exe",
             BuildTarget.StandaloneWindows64,BuildOptions.None);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Windows preview failed");
         Debug.Log("Windows preview built");
     }
     [MenuItem("BigFatFish/Build Android")]
-    public static void Build()
+    public static void Build()=>AndroidPlayer(ScenePath,"../build/BigFatFish-0.5.apk");
+    static void AndroidPlayer(string scene,string output)
     {
         if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
         Directory.CreateDirectory("../build");
         PlayerSettings.Android.bundleVersionCode=5;
         PlayerSettings.bundleVersion="0.5.0";
-        var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"../build/BigFatFish-0.5.apk",BuildTarget.Android,BuildOptions.None);
+        var report=BuildPipeline.BuildPlayer(new[]{scene},output,BuildTarget.Android,BuildOptions.None);
         Debug.Log("APK result: "+report.summary.result);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Android build failed");
+    }
+    public static void Friends()
+    {
+        if(!Application.isBatchMode)throw new Exception("Private build requires batch mode");
+        var key=Environment.GetEnvironmentVariable("BIGFATFISH_TRIAL");
+        Environment.SetEnvironmentVariable("BIGFATFISH_TRIAL",null);
+        if(string.IsNullOrEmpty(key)||!key.StartsWith("sk-")||key.Length<20||key.Any(char.IsWhiteSpace))
+            throw new Exception("Missing or invalid test credential");
+        // A unique scene prevents incremental builds from reusing a keyed scene in a normal player.
+        string copy=Private+"Trial-"+Guid.NewGuid().ToString("N")+".unity";
+        if(!AssetDatabase.CopyAsset(ScenePath,copy))throw new Exception("Could not copy the room");
+        try{
+            TrialScene.Path=copy;TrialScene.Key=key;
+            if(EditorUserBuildSettings.activeBuildTarget==BuildTarget.Android)
+                AndroidPlayer(copy,"../build/BigFatFish-Friends.apk");
+            else WindowsPlayer(copy,"../build/Windows-Friends");
+            if(!TrialScene.Injected)throw new Exception("Trial scene was not processed");
+        }finally{
+            TrialScene.Key=TrialScene.Path=null;TrialScene.Injected=false;
+            AssetDatabase.DeleteAsset(copy);
+        }
+    }
+}
+
+public sealed class TrialScene : UnityEditor.Build.IProcessSceneWithReport
+{
+    internal static string Path,Key;
+    internal static bool Injected;
+    public int callbackOrder=>0;
+    public void OnProcessScene(Scene scene,BuildReport report)
+    {
+        if(report==null||Key==null||scene.path!=Path)return;
+        var room=scene.GetRootGameObjects().SelectMany(x=>x.GetComponentsInChildren<FishRoom>(true)).Single();
+        var serialized=new SerializedObject(room);
+        serialized.FindProperty("friendsKey").stringValue=Key;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Injected=true;
     }
 }

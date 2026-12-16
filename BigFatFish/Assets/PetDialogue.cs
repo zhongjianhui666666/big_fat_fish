@@ -129,7 +129,12 @@ public static class PetDialogue
 public partial class FishRoom
 {
     public EchoShell Echo {get;private set;}
+    // Populated only on the build-time scene copy for the private test player.
+    [SerializeField,HideInInspector] string friendsKey;
     string sessionKey;
+    public bool HasTrial=>!string.IsNullOrEmpty(friendsKey);
+    public bool UsingTrial=>HasTrial&&friendsKey==sessionKey;
+    public void UseTrial(){if(HasTrial)Configure(friendsKey);}
     public bool Connected=>!string.IsNullOrEmpty(sessionKey);
     public bool Waiting=>pendingChat!=null;
     public ChatMemory Memory {get;private set;}

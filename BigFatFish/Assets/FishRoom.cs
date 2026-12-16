@@ -46,6 +46,7 @@ public partial class FishRoom : MonoBehaviour
         QualitySettings.antiAliasing=4;
         Setup();
         if(!enabled)return;
+        UseTrial();
         Echo=new EchoShell(gameObject);
         hud=new PetHud(this);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR

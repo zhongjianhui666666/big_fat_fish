@@ -181,7 +181,8 @@ public sealed partial class PetHud
             case Panel.Key:
                 if(Hit(50,y+132,99,54)){room.Configure("");keyDraft="";invalidKey=false;}
                 if(Hit(155,y+132,214,54)){
-                    invalidKey=string.IsNullOrWhiteSpace(keyDraft)||!room.Configure(keyDraft);
+                    if(room.HasTrial&&string.IsNullOrWhiteSpace(keyDraft)){room.UseTrial();invalidKey=false;}
+                    else invalidKey=string.IsNullOrWhiteSpace(keyDraft)||!room.Configure(keyDraft);
                     if(!invalidKey)Back();
                 }
                 break;
@@ -264,7 +265,7 @@ public sealed partial class PetHud
                 Box(247,y+10,84,32,"E4EAFF",12);
                 Text("记忆管理",247,y+10,84,32,13,Ink,true);
                 Row(y+51,7,"手账","本地互动记录");
-                Row(y+115,6,"DeepSeek",room.Connected?"已填入 · 仅本次":"API Key");
+                Row(y+115,6,"DeepSeek",room.UsingTrial?"共享测试额度":room.Connected?"已填入 · 仅本次":"API Key");
                 Box(48,y+182,130,54,"EAF4FF",14);
                 Text(room.Life.muted?"音效 · 关":"音效 · 开",48,y+182,130,54,14,Ink,true);
                 Box(186,y+182,186,54,room.Life.echoUnlocked?"FFEAC7":"F4F0EE",14);
@@ -291,11 +292,11 @@ public sealed partial class PetHud
                 break;
             case Panel.Key:
                 Box(51,y+52,318,43,"E6EFFB",12);
-                Text(invalidKey?"请检查密钥格式":"密钥只在本次运行使用，不写入存档。",45,y+97,330,30,12,Muted);
+                Text(invalidKey?"请检查密钥格式":room.HasTrial?"重启默认使用共享额度，个人密钥仅本次有效。":"密钥只在本次运行使用，不写入存档。",45,y+97,330,30,12,Muted);
                 Box(50,y+134,99,46,"EAF4FF",15);
-                Text("清除",50,y+134,99,46,14,Ink,true);
+                Text(room.HasTrial?"本次停用":"清除",50,y+134,99,46,14,Ink,true);
                 Box(155,y+134,214,46,"486CC5",15);
-                Text("使用 DeepSeek",155,y+134,214,46,14,"FFFFFF",true);
+                Text(room.HasTrial&&string.IsNullOrWhiteSpace(keyDraft)?"使用共享测试额度":"使用 DeepSeek",155,y+134,214,46,14,"FFFFFF",true);
                 break;
         }
     }
@@ -335,7 +336,7 @@ public sealed partial class PetHud
         if(secret)keyDraft=GUI.PasswordField(box,keyDraft,'*',180,entry);
         else draft=GUI.TextField(box,draft,160,entry);
         if(Event.current.type==EventType.Repaint&&(secret?keyDraft:draft).Length==0&&GUI.GetNameOfFocusedControl()!=(secret?"session-secret":"fish-message"))
-            Text(secret?"输入 DeepSeek API Key":"例如，给我画一幅画吧",62,Top+54,295,39,13,Muted,false,TextAnchor.MiddleLeft);
+            Text(secret?(room.HasTrial?"可选填自己的 DeepSeek API Key":"输入 DeepSeek API Key"):"例如，给我画一幅画吧",62,Top+54,295,39,13,Muted,false,TextAnchor.MiddleLeft);
     }
     void Journal(float y)
     {

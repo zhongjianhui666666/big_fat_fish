@@ -115,7 +115,7 @@ public sealed partial class PetHud
                 Box(Deep?129:32,Dock-100,96,26,"FFFFFF",13);
                 Text("闲聊模式",32,Dock-101,96,28,12,Deep?Muted:"315ABB",!Deep);
                 Text("认真模式",129,Dock-101,96,28,12,Deep?"315ABB":Muted,Deep);
-                Text(room.Connected?"已填入  ·  密钥设置 ›":"配置 API Key  ›",233,Dock-102,154,30,12,"365DA6",true,TextAnchor.MiddleRight);
+                Text(room.UsingTrial?"共享测试额度  ·  设置 ›":room.Connected?"已填入  ·  密钥设置 ›":"配置 API Key  ›",233,Dock-102,154,30,12,"365DA6",true,TextAnchor.MiddleRight);
                 Box(30,Dock-67,296,40,"FFFFFFF5",15);
                 if(Photo){
                     GUI.DrawTexture(R(34,Dock-64,34,34),Photo,ScaleMode.ScaleToFit);
