@@ -56,10 +56,11 @@ public partial class FishRoom
         else {line=Random.value<.5f?"摸头可以，别压扁我的呆毛！":"嗯？在这儿呢，没掉下去。";show=Show.Hello;}
         Perform(show);
         Memory.Add("（轻轻戳了戳大肥鱼）",line);
-        hud.AfterTap();
+        hud.AfterTap();Speak(line);
     }
     internal void EnterChat()
     {
+        FinishVoice(false);
         launch=actor.transform.position;launchScale=actor.transform.localScale;launchRotation=actor.transform.rotation;
         chatNap=Activity=="Sleep"||Activity=="Climb";
         Play("Idle",0);zoom=0;MessageEnd=0;
@@ -70,7 +71,7 @@ public partial class FishRoom
     }
     internal void LeaveChat()
     {
-        CancelChat();frost.enabled=false;StopPortrait();
+        FinishVoice(false);CancelChat();frost.enabled=false;StopPortrait();
         Play("Idle",0);zoom=0;MessageEnd=0;
         actor.transform.position=Home;actor.transform.localScale=Vector3.one*baseScale;
         if(Life.caught)Catch();

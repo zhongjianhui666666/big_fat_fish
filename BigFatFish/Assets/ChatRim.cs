@@ -39,7 +39,7 @@ public sealed partial class PetHud
     }
     internal void Dismiss(Panel next=Panel.Closed,System.Action then=null){
         if(closing)return;
-        room.CancelChat();
+        room.FinishVoice(false);room.CancelChat();
         question=null;
         grabbing=scrolling=false;
         liftGoal=0;closing=true;destination=next;afterChat=then;
@@ -47,7 +47,10 @@ public sealed partial class PetHud
     internal bool Rise(){
         Measure();
         float dt=Mathf.Min(.05f,Time.captureFramerate>0?Time.deltaTime:Time.unscaledDeltaTime);
-        if(!closing)rise=Mathf.Min(1,rise+dt/1.04f);
+        if(!closing&&rise<1){
+            rise=Mathf.Min(1,rise+dt/1.04f);
+            if(rise==1&&room.Memory.recent.Count==0&&!room.Waiting)room.Speak(FishRoom.Greeting);
+        }
         if(liftGoal<1)travel=Mathf.Max(0,travel-dt/(closing?.29f:.24f));
         // Follow the finger immediately, letting the portrait emerge through the moving glass.
         if(!closing||travel==0)

@@ -67,7 +67,12 @@ public class DesktopPreview : MonoBehaviour
         int at=captured*22050/24;
         float[] data=new float[clip.samples];
         clip.GetData(data,0);
-        for(int i=0;i<data.Length&&at+i<mix.Length;i++)mix[at+i]+=data[i];
+        float gain=clip.name=="Fish chatter"?GetComponent<FishRoom>().Voice.volume*.01f:1;
+        for(int i=0;at+i<mix.Length;i++){
+            int sample=(int)((long)i*clip.frequency/22050);
+            if(sample>=data.Length)break;
+            mix[at+i]+=data[sample]*gain;
+        }
     }
     IEnumerator Record()
     {
@@ -119,6 +124,82 @@ public class DesktopPreview : MonoBehaviour
             var dir=System.IO.Path.GetDirectoryName(Application.dataPath);
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir,label+".png"),tex.EncodeToPNG());
             Destroy(tex);
+        }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-voiceCheck")>=0){
+            Application.runInBackground=true;
+            bool film=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recordStage")>=0;
+            var bounds=Screen.safeArea;
+            float u=Mathf.Min(bounds.width/420,bounds.height/475);
+            float h=bounds.height/u;
+            void Press(float x,float bottom){
+                var pos=new Vector2(bounds.center.x+(x-210)*u,bounds.yMin+bottom*u);
+                room.Pointer(pos,true);room.Release(pos);
+            }
+            void Expect(bool good,string label){if(!good){Debug.LogError("Voice test: "+label);errors++;}}
+            var plan=new FishSpeech("没饭了？没饭了！没饭了……",room.Voice);
+            Expect(plan.notes.Count==9&&plan.notes[2].glide==5&&plan.notes[8].glide==-4,"intonation");
+            var data=plan.Render(0,9,0,plan.length);
+            using(var writer=new System.IO.BinaryWriter(System.IO.File.Create("fish-test.pcm")))
+                foreach(var a in data)writer.Write(a);
+            Expect(new FishSpeech("鲸鱼 ABC 123 <svg><path/></svg>",room.Voice).notes.Count==4,"syllables");
+            room.FinishVoice();
+            if(film)StartCoroutine(Record());
+            room.ToggleNight();
+            yield return Snap("VoiceRoom","Idle",.47f);
+            Expect(room.Speaking&&room.Caption(room.Message).Length<room.Message.Length,"room reveal");
+            yield return new WaitForSeconds(1.55f);
+            Press(133,45);
+            yield return Snap("VoiceHello","Idle",1.5f);
+            Expect(room.Speaking,"greeting");
+            yield return new WaitForSeconds(1.9f);
+            string line="真的？布丁是给我的！就一口……";
+            room.AcceptChat("给你留了蓝莓布丁。",PetDialogue.Intent.Shy,line);
+            yield return Snap("VoiceChat","Idle",.68f);
+            Expect(room.Speaking&&room.Caption(line).Length<line.Length,"chat reveal");
+            yield return new WaitForSeconds(1.95f);
+            Expect(!room.Speaking&&room.Caption(line)==line,"complete");
+            Press(210,h-65);
+            yield return Snap("VoicePoke","Idle",.47f);
+            Expect(room.Speaking,"tap");
+            yield return new WaitForSeconds(2.25f);
+            Press(170,166);
+            room.AcceptChat("认真模式呢？",PetDialogue.Intent.Speak,"认真模式下，我会安静地把步骤写给你。");
+            Expect(room.Hud.Deep&&!room.Speaking,"quiet");
+            yield return Snap("VoiceDeep","Idle",.85f);
+            Press(364,45);
+            yield return Snap("VoiceSettings","Idle",.82f);
+            Press(290,267);
+            float top=h-(h-459)*.5f;
+            yield return Snap("VoicePanel","Idle",.4f);
+            Expect(room.Hud.Current==PetHud.Panel.Voice,"settings");
+            Press(162,top-142);
+            Expect(room.Voice.pitch<0,"slider");
+            Press(256,top-344);
+            yield return Snap("VoiceDemo","Idle",.56f);
+            Expect(room.Speaking,"preview");
+            yield return new WaitForSeconds(2.15f);
+            if(film)EndRecording();
+            Press(98,top-344);
+            Expect(room.Voice.pitch==0,"reset");
+            Press(275,top-24);
+            room.PreviewVoice();
+            Expect(!room.Voice.enabled&&!room.Speaking,"disable");
+            Press(275,top-24);room.Life.muted=true;room.PreviewVoice();
+            Expect(room.Voice.enabled&&!room.Speaking,"master mute");
+            room.Life.muted=false;room.Hud.Close();
+            var longText=new string('鱼',85);
+            room.Voice.speed=180;
+            room.Speak(longText);
+            yield return new WaitForSeconds(5.1f);
+            Expect(room.Speaking&&room.Caption(longText).Length>64,"long reply continues");
+            room.FinishVoice();
+            Expect(room.Caption(longText)==longText,"skip");
+            room.Perform(Show.Even);
+            Expect(room.Speaking,"board dialogue");
+            room.Speak("新的台词！");
+            Expect(!room.IsReading(longText)&&room.Speaking,"interrupt");
+            room.FinishVoice();
+            Debug.Log("Voice checks failed: "+errors);Application.Quit(errors);yield break;
         }
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-deskCheck")>=0){
             var life=room.Life;

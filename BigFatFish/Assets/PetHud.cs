@@ -10,7 +10,7 @@ public sealed partial class PetHud
     readonly Dictionary<string,Color> colors=new Dictionary<string,Color>();
     float unit,w,h,ox,oy;
     int page;
-    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory }
+    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice }
     public Panel Current {get;private set;}
     public bool IsOpen=>Current!=Panel.Closed;
     Panel returnTo;
@@ -80,6 +80,8 @@ public sealed partial class PetHud
         =>GUI.DrawTexture(R(cx-size/2,cy-size/2,size,size),icons[id]);
     void Open(Panel panel)
     {
+        if(Current==Panel.Voice){EndVoiceDrag();room.FinishVoice(false);}
+        if(panel==Panel.Voice||panel==Panel.Echo)room.FinishVoice(false);
         if(Current==Panel.Chat&&panel!=Panel.Chat){room.LeaveChat();question=null;}
         if(panel==Panel.Chat&&Current!=panel){
             if(room.PlayingTogether){Close();return;}
@@ -98,7 +100,7 @@ public sealed partial class PetHud
     public void Back()
     {
         if(Current==Panel.Board)Open(Panel.Games);
-        else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory)Open(Panel.Settings);
+        else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory||Current==Panel.Voice)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
         else if(Current==Panel.Chat)Dismiss();
         else Close();
@@ -117,6 +119,7 @@ public sealed partial class PetHud
                 return true;
             }
         if(Current==Panel.Chat){ChatClick(pos);return true;}
+        if(Current==Panel.Voice){VoiceClick(pos);return true;}
         if(Current==Panel.Memory){MemoryPanel(pos);return true;}
         if(!IsOpen)
         {
@@ -158,7 +161,8 @@ public sealed partial class PetHud
         switch(Current)
         {
             case Panel.Settings:
-                if(Hit(48,y+51,324,59))Open(Panel.Journal);
+                if(Hit(48,y+51,156,59))Open(Panel.Journal);
+                else if(Hit(212,y+51,160,59))Open(Panel.Voice);
                 else if(Hit(48,y+115,324,59)){returnTo=Current;Open(Panel.Key);}
                 else if(Hit(48,y+182,130,54))room.Life.muted=!room.Life.muted;
                 else if(Hit(186,y+182,186,54)&&room.Life.echoUnlocked)Open(Panel.Echo);
@@ -264,7 +268,12 @@ public sealed partial class PetHud
                 Text("动画测试台",46,y+10,96,32,13,"16777B",true);
                 Box(247,y+10,84,32,"E4EAFF",12);
                 Text("记忆管理",247,y+10,84,32,13,Ink,true);
-                Row(y+51,7,"手账","本地互动记录");
+                Box(48,y+51,156,59,"EAF4FF",16);
+                Icon(7,77,y+80,33);
+                Text("手账  ›",101,y+51,95,59,15,Ink,true);
+                Box(212,y+51,160,59,"DDF3F0",16);
+                for(int i=0;i<5;i++){float half=12-Mathf.Abs(i-2)*4;Box(228+i*6,y+80-half,3,2*half,"258F94",1.5f);}
+                Text("语音设置  ›",259,y+51,106,59,14,"176A78",true);
                 Row(y+115,6,"DeepSeek",room.UsingTrial?"共享测试额度":room.Connected?"已填入 · 仅本次":"API Key");
                 Box(48,y+182,130,54,"EAF4FF",14);
                 Text(room.Life.muted?"音效 · 关":"音效 · 开",48,y+182,130,54,14,Ink,true);
@@ -386,6 +395,7 @@ public sealed partial class PetHud
     {
         Measure();
         if(Current==Panel.Chat){ChatPanel();return;}
+        if(Current==Panel.Voice){if(Event.current.type==EventType.Repaint){VoicePanel();Navigation();}return;}
         if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}return;}
         if(Event.current.type!=EventType.Repaint){InputField();return;}
         var life=room.Life;
@@ -428,8 +438,7 @@ public sealed partial class PetHud
     {
         string msg=room.SaveError?"存档写入失败，请检查可用空间":Time.time<room.MessageEnd?room.Message:null;
         if(room.Offering&&msg==null)msg="轻点饭碗，接过她的心意";
-        if(room.Activity=="Sleep")msg="Z z z …    轻点唤醒";
-        if(room.Activity=="Caught"&&room.Performance==Show.None&&msg==null)msg="……你什么都没看见！";
+        if(room.Activity=="Sleep"&&msg==null)msg="Z z z …    轻点唤醒";
         if(room.PlayingTogether&&room.Stars<3)
         {
             if(msg==null)msg=$"点击电脑捉星星    {room.Stars} / 3";
@@ -441,7 +450,7 @@ public sealed partial class PetHud
             float width=Mathf.Min(385,Mathf.Max(122,30+msg.Length*13));
             float top=Dock-38;
             Box((w-width)/2,top,width,31,"313662EE",15);
-            Text(msg,(w-width)/2,top,width,31,13,"FFFFFF");
+            Text(room.Caption(msg),(w-width)/2,top,width,31,13,"FFFFFF");
         }
     }
 }

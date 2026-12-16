@@ -29,7 +29,7 @@ public sealed partial class PetHud
     internal float HeadPixels {get{Measure();return (Head-12)*.795f*unit;}}
     internal float EdgePixel {get{Measure();return Screen.height-oy-Rim*unit;}}
     internal void BeginQuestion(string prompt){question=prompt;draft="";chatScroll=0;ChatNotice=null;}
-    internal void FailQuestion(string reason){draft=question??draft;question=null;ChatNotice=reason;}
+    internal void FailQuestion(string reason){if(room.IsReading(FishRoom.Thinking))room.FinishVoice(false);draft=question??draft;question=null;ChatNotice=reason;}
     internal void EndQuestion(){showAnswerStart=true;draft="";question=null;chatScroll=0;ChatNotice=null;}
     void Submit()
     {
@@ -48,13 +48,14 @@ public sealed partial class PetHud
         }
         if(travel==1&&R(20,avatarY-16,36,32).Contains(pos)&&!inHeader){room.GlassTap(0);return;}
         if(R(210-Head*.61f,7,Head*1.22f,Rim-7).Contains(pos)){room.GlassTap(((pos.x-ox)/unit-210)/(Head*.61f));return;}
+        if(R(272,Rim,83,36).Contains(pos)&&room.Speaking){room.FinishVoice();return;}
         if(R(272,Rim,83,36).Contains(pos)&&room.Memory.recent.Count>0){
             GUIUtility.systemCopyBuffer=room.Memory.recent[room.Memory.recent.Count-1].answer;
             ChatNotice="已复制最近一条回复";return;
         }
         if(R(358,Rim,50,37).Contains(pos)){Dismiss();return;}
         if(R(32,Dock-105,200,37).Contains(pos)&&!room.Waiting){
-            Deep=pos.x>ox+130*unit;ChatNotice=null;return;
+            Deep=pos.x>ox+130*unit;if(Deep)room.FinishVoice(false);ChatNotice=null;return;
         }
         if(R(30,Dock-67,44,40).Contains(pos)&&!room.Waiting){
             if(Photo){ForgetPhoto();ChatNotice=null;}else ChoosePhoto();
@@ -103,7 +104,7 @@ public sealed partial class PetHud
                 Dot(39,y+18,7,room.Connected?Teal:"EEA35C");
                 Text("大肥鱼",48,y+1,62,34,14,Ink,true);
                 Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):room.Connected?"DeepSeek Flash":"未连接",112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
-                if(room.Memory.recent.Count>0)Text("复制回复",272,y,83,36,11,"365DA6",true);
+                if(room.Speaking||room.Memory.recent.Count>0)Text(room.Speaking?"显示全文":"复制回复",272,y,83,36,11,"365DA6",true);
                 Text("×",358,y,44,34,20,Ink,true);
             }
             if(height>41)Transcript(y+40,Dock-147-Rest,Mathf.Min(height-40,Dock-147-Rest));
@@ -212,9 +213,12 @@ public sealed partial class PetHud
             cursor+=h+10;
         }
         void Rows(bool paint){
-            if(rows.Count==0)Bubble(false,"来啦！今天想跟我聊什么？",paint);
-            foreach(var turn in rows){Picture(turn.photo,paint);Bubble(true,turn.question,paint);answerStart=cursor;Bubble(false,turn.answer,paint);}
-            if(question!=null){Picture(Photo,paint);Bubble(true,question,paint);Bubble(false,Deep?"让我仔细想想…":"嗯…",paint);}
+            if(rows.Count==0&&question==null&&(rise>=1||closing))Bubble(false,room.Caption(FishRoom.Greeting),paint);
+            foreach(var turn in rows){
+                Picture(turn.photo,paint);Bubble(true,turn.question,paint);answerStart=cursor;
+                Bubble(false,turn==rows[rows.Count-1]?room.Caption(turn.answer):turn.answer,paint);
+            }
+            if(question!=null){Picture(Photo,paint);Bubble(true,question,paint);Bubble(false,Deep?"让我仔细想想…":room.Caption(FishRoom.Thinking),paint);}
         }
         Rows(false);
         limit=Mathf.Max(0,cursor-height);

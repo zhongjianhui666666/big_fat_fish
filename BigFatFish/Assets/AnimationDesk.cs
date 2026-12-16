@@ -33,7 +33,7 @@ public sealed partial class PetHud
             Box(23,top+29,374*room.DeskTime/sample.length,4,Teal,2);
             if(Time.time<room.MessageEnd) {
                 Box(47,top-32,326,26,"293861DD",13);
-                Text(room.Message,47,top-32,326,26,12,"FFFFFF");
+                Text(room.Caption(room.Message),47,top-32,326,26,12,"FFFFFF");
             }
         }
         if(Key(room.Life.muted?"静音":"有声",236,16,69,32,!room.Life.muted)){
@@ -136,7 +136,7 @@ public partial class FishRoom
         activeGroup=DeskGroup;deskSlot=slot;
         var sample=Selection;
         deskSeconds=0;deskEnded=false;
-        speaker.Stop();MessageEnd=0;zoom=0;reconcile=false;
+        FinishVoice(false);speaker.Stop();MessageEnd=0;zoom=0;reconcile=false;
         dessert=sample.title=="吃布丁";
         dragPoint=Home+Vector3.up*.31f;dropHeight=.34f;dragRoll=0;
         actor.transform.position=Home;
@@ -157,14 +157,14 @@ public partial class FishRoom
     internal void DeskRate(float value)
     {
         rate=value;
-        speaker.pitch=danceBox.pitch=value;
+        chatter.pitch=speaker.pitch=danceBox.pitch=value;
         if(!DeskPaused)Time.timeScale=rate;
     }
     internal void DeskMute(){speaker.mute=danceBox.mute=Life.muted;}
     internal void DeskPause(bool pause)
     {
         if(pause==DeskPaused)return;
-        DeskPaused=pause;actor.enabled=!pause;
+        VoicePause(pause);DeskPaused=pause;actor.enabled=!pause;
         Time.timeScale=pause?0:rate;
         if(pause){speaker.Pause();danceBox.Pause();}
         else{RestoreAccents();speaker.UnPause();danceBox.UnPause();}
@@ -173,7 +173,7 @@ public partial class FishRoom
     {
         if(standaloneDesk){Application.Quit();return;}
         DeskPause(false);DeskRate(1);Time.timeScale=savedScale;
-        RestoreAccents();RemoveOffset();speaker.Stop();
+        RestoreAccents();RemoveOffset();FinishVoice(false);speaker.Stop();
         Life=realLife;realLife=null;speaker.mute=false;
         MessageEnd=0;zoom=0;dessert=false;menuPress=false;
         actor.transform.position=resumeNap?Feet:Home;
@@ -181,7 +181,7 @@ public partial class FishRoom
         if(Life.caught)Catch();
         Lighting();FitScreen();
     }
-    void OnDestroy(){if(DeskOpen)Time.timeScale=savedScale;}
+    void OnDestroy(){ReleaseClip();if(DeskOpen)Time.timeScale=savedScale;}
     void DeskUpdate()
     {
         if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F2)){DeskExit();return;}
@@ -201,7 +201,7 @@ public partial class FishRoom
         if(stage.Active)stage.Tick(dt);
         if(!deskEnded&&deskSeconds>=sample.length){
             if(DeskLoop)DeskReplay();
-            else{deskEnded=true;Play("Idle",0);actor.transform.position=Home;MessageEnd=0;}
+            else{deskEnded=true;FinishVoice(false);Play("Idle",0);actor.transform.position=Home;MessageEnd=0;}
         }
         float heading=188,roll=0,scale=baseScale,air=0;
         if(Activity=="Walk"){heading=128;actor.transform.position=Home+Vector3.right*(Progress-.5f)*.86f;}

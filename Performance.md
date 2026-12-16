@@ -63,6 +63,12 @@ MoodDance.cs 在房间准备抽取日常活动时检查心情。精力过低先�
 | 主动分享 | 饱食至少 70，距上次分享至少 300 秒时进入空闲候选。手动点「一起吃」可跳过这两项条件 |
 | 连败抗议 | 再开局时最多每 75 秒抗议一次 |
 
+## 拟声对白
+
+FishSpeech 移植自 [bibibobo.js 7ad9caf](https://github.com/hakihakii/bibibobo/blob/7ad9caf67eaf275b60e0a1623f8730b1f9124676/bibibobo.js) 的 fish 预设，使用 44.1 kHz 单声道合成，许可随包放在 StreamingAssets/bibibobo-LICENSE.txt。每次合成按音节分段，单段至多 64 声，复用当前句中音高和元音相同的波形。FishVoice 根据 AudioSource.timeSamples 驱动字幕和嘴型。固定帧率录制改用帧时钟。网络层仍收完整回复，长短期记忆保留原文。
+
+桌面运行 -petCheck -voiceCheck 验证音调、字幕、静音、长句接续、打断及设置操作，可追加 -recordStage。测试输出 fish-test.pcm 为 44.1 kHz 单声道小端 Float32 数据。测试不改动用户的真实偏好或存档。
+
 ## 网络与本机权限
 
 常规构建使用 Prototype.Windows 和 Prototype.Build，不包含测试凭据。仅在明确需要私测时，给单次 Unity 批处理进程提供 BIGFATFISH_TRIAL 环境变量并调用 Prototype.Friends。构建器将凭据写到临时场景的打包副本，输出 Windows-Friends 或 BigFatFish-Friends.apk。内置凭据可被提取。禁止将包或构建缓存上传公共仓库。撤销共享访问需要在服务商后台作废该密钥。

@@ -15,6 +15,7 @@ public partial class FishRoom
     readonly Dictionary<Chime,AudioClip> sounds=new Dictionary<Chime,AudioClip>();
     void BindStage(Mesh mesh)
     {
+        BindVoice();
         BindFace(mesh);
         BindGestures();
         speaker=gameObject.AddComponent<AudioSource>();
@@ -60,7 +61,7 @@ public partial class FishRoom
     public void Perform(Show id,bool interrupt=false)
     {
         if(id==Show.None||InStudio)return;
-        if(Activity=="Idle")MessageEnd=0;
+        if(Activity=="Idle"&&!Speaking)MessageEnd=0;
         mirror=Random.value>.5f?1:-1;
         SetDanceBox(id);
         stage.Start(id,interrupt);
@@ -89,6 +90,7 @@ public partial class FishRoom
         var done=stage.Tick(danceBox.clip?DanceDelta():Time.deltaTime);
         if(done==Show.SpinDance||done==Show.FinDance)SetDanceBox(Show.None);
         if(done==Show.None)return;
+        if(done==Show.Raid&&Activity=="Caught"&&Time.time>=MessageEnd)Say("……你什么都没看见！");
         if(done==Show.Draw){Life.drawings++;Life.Note("画了一只蓝鲸");Save();}
         if(done==Show.Retort||done==Show.Boo||done==Show.Hide)Life.Feel("得意",45);
         if(!stage.Active&&Activity=="Idle")actor.CrossFadeInFixedTime("Idle",.17f);

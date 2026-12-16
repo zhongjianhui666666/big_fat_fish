@@ -17,6 +17,7 @@ public partial class FishRoom
     }
     public void Pointer(Vector2 screen,bool pressed)
     {
+        if(hud.Current==PetHud.Panel.Voice&&!pressed){hud.DragVoice(screen);return;}
         if(hud.Current==PetHud.Panel.Chat&&!pressed){hud.ScrollChat(screen);return;}
         if(pressed)menuPress=!InStudio&&hud.Click(screen);
         if(menuPress||hud.IsOpen)return;
@@ -47,6 +48,7 @@ public partial class FishRoom
     }
     public void Release(Vector2 screen,bool cancel=false)
     {
+        if(hud!=null&&hud.Current==PetHud.Panel.Voice)hud.EndVoiceDrag();
         if(AtGlass)hud.ReleaseChat(screen,cancel);
         if(!pending)return;
         if(!cancel)Pointer(screen,false);

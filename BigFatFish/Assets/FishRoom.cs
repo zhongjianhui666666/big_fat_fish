@@ -187,6 +187,7 @@ public partial class FishRoom : MonoBehaviour
     void OnApplicationPause(bool value)
     {
         paused=value;
+        VoicePause(value||DeskPaused);
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
@@ -194,7 +195,11 @@ public partial class FishRoom : MonoBehaviour
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
-    void Say(string s,float seconds=2.6f){sayTime=Time.time;Message=s;MessageEnd=Time.time+seconds;}
+    void Say(string s,float seconds=2.6f){
+        if(AtGlass)return;
+        sayTime=Time.time;Message=s;
+        MessageEnd=Time.time+Mathf.Max(seconds,Speak(s)+.95f);
+    }
     void HideProps()
     {
         Room.book.gameObject.SetActive(false); Room.band.gameObject.SetActive(false);
@@ -379,6 +384,7 @@ public partial class FishRoom : MonoBehaviour
     void Update()
     {
         if(paused)return;
+        VoiceTick();
         if(DeskOpen){DeskUpdate();return;}
         RestoreAccents();
         if(Input.GetKeyDown(KeyCode.F2)){OpenDesk();return;}
@@ -521,7 +527,7 @@ public partial class FishRoom : MonoBehaviour
     void LateUpdate()
     {
         if(paused||DeskPaused)return;
-        if(Activity=="Stomp"||stage.Cue.motion==Motion.Stamp){
+        if((Activity=="Stomp"||stage.Cue.motion==Motion.Stamp)&&!Speaking){
             ClearPerformanceFace();
             if(Activity!="Stomp"&&angry>=0)face.SetBlendShapeWeight(angry,100);
             return;

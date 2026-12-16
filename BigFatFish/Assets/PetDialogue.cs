@@ -172,6 +172,7 @@ public partial class FishRoom
         using(var web=new UnityWebRequest("https://api.deepseek.com/chat/completions","POST")){
             pendingChat=web;
             hud.BeginQuestion(prompt);
+            Speak(Thinking);
             web.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(PetDialogue.Payload(prompt,Life,Memory,deep,photo)));
             web.downloadHandler=new DownloadHandlerBuffer();
             web.SetRequestHeader("Content-Type","application/json");
@@ -200,12 +201,17 @@ public partial class FishRoom
             else if(prompt.Contains("可爱")||prompt.Contains("好看"))intent=PetDialogue.Intent.Shy;
             else if(line.Contains("！"))intent=PetDialogue.Intent.Smile;
         }
+        Speak(line);
+        void Act(Action action){
+            if(Speaking)WhenSpoken=()=>hud.Dismiss(then:action);
+            else hud.Dismiss(then:action);
+        }
         switch(intent){
-            case PetDialogue.Intent.Draw:hud.Dismiss(then:()=>BeginDrawing());break;
-            case PetDialogue.Intent.Play:hud.Dismiss(then:()=>{if(BeginRound())hud.OpenBoard();});break;
-            case PetDialogue.Intent.Jump:hud.Dismiss(then:()=>Perform(Show.Leap));break;
+            case PetDialogue.Intent.Draw:Act(()=>BeginDrawing());break;
+            case PetDialogue.Intent.Play:Act(()=>{if(BeginRound())hud.OpenBoard();});break;
+            case PetDialogue.Intent.Jump:Act(()=>Perform(Show.Leap));break;
             case PetDialogue.Intent.Dance:case PetDialogue.Intent.Spin:
-                hud.Dismiss(then:()=>StartDance(intent==PetDialogue.Intent.Dance?Show.FinDance:Show.SpinDance));break;
+                Act(()=>StartDance(intent==PetDialogue.Intent.Dance?Show.FinDance:Show.SpinDance));break;
             case PetDialogue.Intent.Smile:Life.Feel("开心",60);Perform(Show.Hello);break;
             case PetDialogue.Intent.Sulk:Life.Feel("不满",30);Perform(Show.Huffy);break;
             case PetDialogue.Intent.Shy:Perform(Show.Bashful);break;
@@ -213,6 +219,6 @@ public partial class FishRoom
             case PetDialogue.Intent.Comfort:Perform(Show.Pat);break;
             default:Perform(Show.Talking);break;
         }
-        Say(line.Length>30?"让我想想……":line,3);
+
     }
 }

@@ -91,7 +91,15 @@ public partial class FishRoom
         }
         // Punctuation creates rests. No speech service is needed to shape the vowels.
         bool echo=Echo!=null&&Echo.Repeating;
-        if(echo||talk||(cue.line!=null&&Time.time<MessageEnd&&look!=Look.Chew&&cry+glare<.2f)){
+        if(!echo&&VocalPose(out int vowel,out float opening)){
+            smile*=1-opening;teeth*=1-opening;oh*=1-opening;small*=1-opening;lip*=1-opening;laugh*=1-opening;
+            if(vowel==0)small+=opening;
+            else if(vowel==1)teeth+=opening;
+            else if(vowel==2)oo+=opening;
+            else if(vowel==3)laugh+=opening;
+            else oh+=opening;
+        }
+        else if(echo||talk||(cue.line!=null&&Time.time<MessageEnd&&look!=Look.Chew&&cry+glare<.2f)){
             float syllable=(echo?Time.time:Time.time-sayTime)*5.3f;
             int i=Mathf.Max(0,Mathf.FloorToInt(syllable));
             bool spoken=!string.IsNullOrEmpty(Message)&&i<Message.Length&&!char.IsPunctuation(Message[i]);
