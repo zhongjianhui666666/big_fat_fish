@@ -93,7 +93,7 @@ public sealed partial class PetHud
             room.EnterChat(panel==Panel.Board);ResetGlassPage(panel);
             ChatNotice=null;chatScroll=0;confirmClear=false;scrolling=showAnswerStart=false;
         }
-        if(panel==Panel.Memory){longTab=true;confirmClear=false;detail=null;}
+        if(panel==Panel.Memory){longTab=true;confirmClear=false;detail=null;memoryMode=0;}
         if(Current==Panel.Echo)room.Echo.Stop();
         keyDraft="";invalidKey=false;ChatError=false;
         if(panel!=Panel.Chat&&panel!=Panel.Key){draft="";ForgetPhoto();}
@@ -265,7 +265,7 @@ public sealed partial class PetHud
                 Box(46,y+10,96,32,"DBF3F2",12);
                 Text("动画测试台",46,y+10,96,32,13,"16777B",true);
                 Box(247,y+10,84,32,"E4EAFF",12);
-                Text("记忆管理",247,y+10,84,32,13,Ink,true);
+                Text("记忆与人设",247,y+10,84,32,13,Ink,true);
                 Box(48,y+51,156,59,"EAF4FF",16);
                 Icon(7,77,y+80,33);
                 Text("手账  ›",101,y+51,95,59,15,Ink,true);
@@ -372,7 +372,7 @@ public sealed partial class PetHud
         Measure();
         if(OnGlass){ChatPanel();return;}
         if(Current==Panel.Voice){if(Event.current.type==EventType.Repaint){VoicePanel();Navigation();}return;}
-        if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}return;}
+        if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}MemoryInput();return;}
         if(Event.current.type!=EventType.Repaint){InputField();return;}
         var life=room.Life;
         Card(12,9,132,52,16);

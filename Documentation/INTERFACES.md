@@ -27,7 +27,7 @@
 
 - 内部 `Speak(string line)` 返回合成秒数，跳过时为 0。`Caption(string line)` 按当前原字符串引用取可见部分。`FinishVoice(bool complete=true)` 默认执行 WhenSpoken，传 false 丢弃后续动作。VocalPose 给 Expression 提供口型。Sound(Chime) 与 EchoShell.Toggle / Stop 各走独立音源。
 - `PetLife.Load(string path,long now)` 使用 UTC 秒，Save(path) 返回 bool，外层 Save 更新 SaveError。`Feed(bool sweet)` 房间入口处理动作和保存。`PetLife.Feed(bool dessert)` 只结算数据并返回是否成功。
-- `ChatMemory.Add(q,a,photo)` 只改 recent。Remove(index) 清理缩略图，默认清空短期。Edit(note,index) 写长期条目，note 为 null 时按索引删除，默认索引 -1 清空。失败读 Warning。两类记录独立。语音参数由 SaveVoice 写 PlayerPrefs。
+- `ChatMemory.Add(q,a,photo,local)` 只改 recent，local 轮不发送。Remove(index) 清理缩略图，默认清空短期。Edit(note,index,local,pinned,source) 新增或按索引替换，note 为 null 时删除，默认索引 -1 清空。notes 现为只读 Note 列表。修改、删除和 Configure(persona,share,history,activity) 成功后清空短期。失败读 Warning。Select(query,deep,remote) 返回筛选文本。语音参数由 SaveVoice 写 PlayerPrefs。
 
 ## 旧描述校正与建议
 

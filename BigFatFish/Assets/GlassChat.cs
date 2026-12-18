@@ -35,7 +35,7 @@ public sealed partial class PetHud
     void Submit()
     {
         if(room.Waiting){room.CancelChat();FailQuestion("已停止");return;}
-        if(!room.Connected&&(Photo||!draft.TrimStart().StartsWith("记住")&&!draft.TrimStart().StartsWith("请记住"))){
+        if(!room.Connected&&(Photo||!FishRoom.RecallQuery(draft.Trim())&&!draft.TrimStart().StartsWith("记住")&&!draft.TrimStart().StartsWith("请记住"))){
             returnTo=Panel.Chat;Dismiss(Panel.Key);return;
         }
         room.SendChat(draft,Photo);
@@ -148,7 +148,7 @@ public sealed partial class PetHud
             }
             Box(332,Dock-67,59,40,room.Waiting?"BF6478":"4168C5",15);
             Text(room.Waiting?"停止":"发送",332,Dock-67,59,40,14,"FFFFFF",true);
-            Text(ChatNotice??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"输入「记住：我喜欢蓝色」可在本机保存"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
+            Text(ChatNotice??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"本机输入「记住：…」或「查记忆 关键词」"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
             oy=oldOy;
         }
     }
@@ -238,11 +238,85 @@ public sealed partial class PetHud
         ox=oldX;oy=oldY;GUI.EndGroup();
         if(limit>0&&clip==height)Box(397,top+(height-22)*(1-chatScroll/limit),2,22,"7492BC",1);
     }
+    float MemoryTop=>Mathf.Max(0,(Dock-402)/2);
+    int memoryMode,editIndex;
+    string memoryDraft;
+    bool optShare,optHistory,optActivity;
+    GUIStyle memoryStyle;
+    void BeginMemoryEdit(int index,bool settings)
+    {
+        var m=room.Memory;
+        memoryMode=settings?2:1;editIndex=index;confirmClear=false;
+        memoryDraft=settings?m.Persona:index<0?"":m.notes[index].text;
+        optShare=settings?m.Share:index>=0&&m.notes[index].local;
+        optHistory=settings?m.History:index>=0&&m.notes[index].pinned;
+        optActivity=m.Activity;
+    }
+    void MemoryInput()
+    {
+        if(memoryMode==0)return;
+        if(memoryStyle==null){
+            memoryStyle=new GUIStyle(GUI.skin.textArea){font=font,alignment=TextAnchor.UpperLeft,wordWrap=true,richText=false,padding=new RectOffset()};
+            foreach(var state in new[]{memoryStyle.normal,memoryStyle.active,memoryStyle.hover,memoryStyle.focused}){
+                state.background=null;state.textColor=C(Ink);
+            }
+        }
+        memoryStyle.fontSize=Mathf.RoundToInt(13*unit);
+        GUI.SetNextControlName("memory-input");
+        memoryDraft=GUI.TextArea(R(55,MemoryTop+58,310,108),memoryDraft,memoryMode==2?320:96,memoryStyle);
+    }
+    void MemoryEditor(Vector2? pos,float y)
+    {
+        var m=room.Memory;
+        bool settings=memoryMode==2;
+        bool Hit(float x,float dy,float width,float height)=>pos.HasValue&&R(x,y+dy,width,height).Contains(pos.Value);
+        if(pos.HasValue){
+            if(Hit(42,0,72,46)){memoryMode=0;return;}
+            if(settings&&Hit(272,0,105,46)){memoryDraft=ChatMemory.DefaultPersona;return;}
+            if(Hit(46,198,328,36))optShare=!optShare;
+            else if(Hit(46,236,328,36))optHistory=!optHistory;
+            else if(settings&&Hit(46,274,328,36))optActivity=!optActivity;
+            else if(Hit(46,346,328,43)){
+                bool saved=settings?m.Configure(memoryDraft,optShare,optHistory,optActivity):
+                    m.Edit(memoryDraft,editIndex,optShare,optHistory,"手动编辑");
+                if(saved){memoryMode=0;longTab=true;if(editIndex<0)page=0;}
+            }
+            return;
+        }
+        Box(-ox/unit,-oy/unit,Screen.width/unit,Screen.height/unit,"18285466");
+        Card(31,y,358,402,22);
+        Text("‹  取消",42,y,72,46,14,Muted,true);
+        Text(settings?"人设提示词":editIndex<0?"新增记忆":"编辑记忆",128,y,164,46,16,Ink,true);
+        if(settings)Text("恢复默认",272,y,105,46,12,"4065B3",true);
+        Box(45,y+49,330,127,"EFF5FF",14);
+        if(memoryDraft.Length==0)Text(settings?"写下角色性格与说话风格":"例如  叫我小岚",57,y+60,293,23,13,Muted,false,TextAnchor.MiddleLeft);
+        string hint=settings?"人设随每次联网请求发送，请勿填写隐私":"设备本地明文保存";
+        if(!settings&&editIndex>=0){
+            var n=m.notes[editIndex];
+            hint=n.source+(n.modified==0?"":" · "+System.DateTimeOffset.FromUnixTimeSeconds(n.modified).ToLocalTime().ToString("yyyy/MM/dd HH:mm"));
+        }
+        Text(hint,49,y+175,257,23,11,Muted,false,TextAnchor.MiddleLeft);
+        Text(memoryDraft.Length+(settings?"/320":"/96"),301,y+175,69,23,11,Muted);
+        void Toggle(float dy,string label,bool enabled){
+            Box(46,y+dy,328,34,enabled?"E1F5F2":"EDF1FA",12);
+            Text(label,58,y+dy,240,34,13,Ink,true,TextAnchor.MiddleLeft);
+            Box(316,y+dy+6,46,22,enabled?"20877D":"8795AF",11);
+            Text(enabled?"开":"关",316,y+dy+6,46,22,12,"FFFFFF",true);
+        }
+        Toggle(198,settings?"联网引用相关长期记忆":"仅本机使用",optShare);
+        Toggle(236,settings?"联网携带最近对话":"置顶 · 每次查询优先参考",optHistory);
+        if(settings)Toggle(274,"联网回顾今天的手账",optActivity);
+        else Text("仅本机优先于全局联网设置",46,y+275,328,32,12,Muted);
+        Text(m.Warning??(settings||editIndex>=0?"保存后将清空本次短期对话":"可随时修改或删除"),43,y+311,334,32,12,"AD4562");
+        Box(46,y+346,328,43,"436BC6",16);
+        Text("保存",46,y+346,328,43,15,"FFFFFF",true);
+    }
     void MemoryPanel(Vector2? pos)
     {
         var memory=room.Memory;
         float y=(h-430)/2;
         bool Hit(float x,float dy,float width,float height)=>pos.HasValue&&R(x,y+dy,width,height).Contains(pos.Value);
+        if(memoryMode!=0){MemoryEditor(pos,MemoryTop);return;}
         int total=longTab?memory.notes.Count:memory.recent.Count;
         int max=Mathf.Max(0,(total-1)/3);
         page=Mathf.Clamp(page,0,max);
@@ -266,6 +340,8 @@ public sealed partial class PetHud
             return;
         }
         if(pos.HasValue){
+            if(Hit(40,0,100,44)){BeginMemoryEdit(-1,true);return;}
+            if(Hit(252,0,70,44)){BeginMemoryEdit(-1,false);return;}
             if(Hit(325,0,60,45)){Back();return;}
             if(Hit(40,44,340,38)){longTab=pos.Value.x>ox+210*unit;page=0;confirmClear=false;return;}
             if(Hit(146,307,128,39)&&total>0){
@@ -278,8 +354,9 @@ public sealed partial class PetHud
             for(int i=0;i<3;i++){
                 int k=page*3+i;
                 if(k<total&&Hit(43,123+60*i,275,52)){
+                    if(longTab){BeginMemoryEdit(k,false);return;}
                     detailPage=0;
-                    detail=longTab?memory.notes[k]:"我："+memory.recent[total-1-k].question+"    大肥鱼："+memory.recent[total-1-k].answer;
+                    detail=longTab?memory.notes[k].text:"我："+memory.recent[total-1-k].question+"    大肥鱼："+memory.recent[total-1-k].answer;
                     return;
                 }
                 if(k<total&&Hit(319,123+60*i,58,52)){
@@ -291,17 +368,20 @@ public sealed partial class PetHud
         }
         Box(-ox/unit,-oy/unit,Screen.width/unit,Screen.height/unit,"18285466");
         Card(31,y,358,354,22);
-        Text("记忆管理",90,y+6,240,34,17,Ink,true);
+        Box(43,y+7,92,31,"DDF3F0",12);
+        Text("人设与选项",43,y+7,92,31,12,"16777B",true);
+        Text("记忆管理",139,y+6,110,34,16,Ink,true);
+        Text("＋ 新增",252,y+6,70,34,13,"4065B3",true);
         Text("×",327,y+3,50,40,23,Muted,true);
         Box(longTab?210:44,y+44,166,36,"DDEBFF",13);
         Text("短时记忆  "+memory.recent.Count+"/12",44,y+44,166,36,13,Ink,!longTab);
-        Text("长期记忆  "+memory.notes.Count+"/32",210,y+44,166,36,13,Ink,longTab);
-        Text(memory.Warning??(longTab?"本机保存 · 发送时附带 · 聊天输入「记住：…」添加":"本次会话最近 12 轮，退出应用清除"),35,y+81,350,24,11,Muted);
-        Text("两类记忆独立管理，删除一处不会清除另一处",35,y+101,350,20,10,Muted);
+        Text("长期记忆  "+memory.notes.Count+"/128",210,y+44,166,36,13,Ink,longTab);
+        Text(memory.Warning??(longTab?(memory.Share?"按相关性发送 · 仅本机条目除外":"本机保存 · 未开启联网引用"):"本次会话最近 12 轮，退出应用清除"),35,y+81,350,24,11,Muted);
+        Text("点条目可编辑 · 修改或删除长期项将清空短期对话",35,y+101,350,20,10,Muted);
         if(total==0)Text("这里还没有记忆",50,y+157,320,90,15,Muted);
         for(int i=0;i<3&&page*3+i<total;i++){
             int k=page*3+i;
-            var line=longTab?memory.notes[k]:memory.recent[total-1-k].question;
+            var line=longTab?memory.notes[k].text:memory.recent[total-1-k].question;
             float row=y+123+i*60;
             Box(43,row,334,55,"EAF3FC",11);
             line=line.Replace("\n"," ").Replace("\r"," ");

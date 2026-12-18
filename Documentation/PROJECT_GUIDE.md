@@ -24,6 +24,6 @@
 - 新工作树没有 `Assets/Private/`。缺 `Private/Resources/Fish.prefab` 时 Setup 会报错并禁用组件。先看[使用与重建](../README.md)，不要为了读代码执行重建。
 - 环境、操作与构建命令查 [README](../README.md)，动作设计查 [Performance](../Performance.md)。[V1 规划](../BigFatFish-V1-Plan.md) 只作目标参考。
 - 查文件归属用[模块表](MODULES.md)，跨系统用[架构](ARCHITECTURE.md)和[接口](INTERFACES.md)，写代码前看[规范](CODING_STANDARDS.md)，查历史用[变更记录](CHANGELOG.md)。
-- 涉及记忆、聊天与游戏结算联动时查[长期记忆方案](MEMORY_DESIGN.md)，内含源码调研和验收场景入口。方案尚未接入运行时。
+- 涉及记忆、聊天与游戏结算联动时查[长期记忆方案](MEMORY_DESIGN.md)，内含源码调研和验收场景入口。实际进度见数据状态页。
 
 状态页中「历史通过」只表示本机旧日志有对应结果。日志未绑定提交，未重新跑过的行为不能据此认定当前通过。本次只核对源码及已有结果，未运行游戏。
