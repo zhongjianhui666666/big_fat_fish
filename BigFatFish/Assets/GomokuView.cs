@@ -1,14 +1,17 @@
 using UnityEngine;
 
-// The dedicated panel shares PetHud's safe-area transform, font and drawing primitives.
+// Both boards use the same glass header, play area and footer in PetHud coordinates.
 public sealed partial class PetHud
 {
     static readonly string[] FiveLevels={"简单","普通","困难"};
     int fivePreview=-1,fiveFinger;
     bool fivePressed,fiveRestart;
-    const float FiveSize=372;
-    float FiveTop=>h-FiveSize-69;
-    const float FiveStep=FiveSize/16;
+    float BoardFooter=>Dock-60;
+    float BoardSpan=>Mathf.Min(358,BoardFooter-Rest-48);
+    float BoardMid=>Rim+(BoardFooter-Rest+42)*.5f;
+    float BoardTop=>BoardMid-BoardSpan*.5f;
+    float FiveStep=>BoardSpan/16;
+    float ThreeStep=>Mathf.Min(101,BoardSpan/3);
     void CancelGomokuInput(){fivePressed=false;fivePreview=-1;}
     internal void PauseGomoku()
     {
@@ -22,37 +25,38 @@ public sealed partial class PetHud
         if(Current!=Panel.Gomoku)return;
         Measure();
         var p=new Vector2((screen.x-ox)/unit,(Screen.height-screen.y-oy)/unit);
-        float y=FiveTop,step=FiveStep;
-        int x=Mathf.RoundToInt((p.x-210)/step)+7,row=Mathf.RoundToInt((p.y-y)/step)-1;
+        float step=FiveStep;
+        int x=Mathf.RoundToInt((p.x-210)/step)+7,row=Mathf.RoundToInt((p.y-BoardMid)/step)+7;
         int cell=(uint)x<15&&(uint)row<15?row*15+x:-1;
         var game=room.Five;
         var session=game.Session;
         bool Hit(float left,float top,float width,float height)=>new Rect(left,top,width,height).Contains(p);
         if(phase==TouchPhase.Began){
-            if(fivePressed)return;
-            if(Hit(10,y-56,72,54)){Back();return;}
+            if(fivePressed||!GlassReady||lift>0)return;
+            if(p.y>=Dock){Click(screen);return;}
+            if(Hit(17,Rim,82,42)){Back();return;}
             if(session==null){
-                for(int i=0;i<3;i++)if(Hit(57+i*104,y+FiveSize*.5f-47,98,44))game.Level=(GomokuLevel)i;
-                if(Hit(57,y+FiveSize*.5f+6,306,46))game.PetFirst=p.x>210;
-                if(Hit(30,h-61,360,54))game.Start();
+                for(int i=0;i<3;i++)if(Hit(42+i*114,BoardMid-42,108,42))game.Level=(GomokuLevel)i;
+                if(Hit(42,BoardMid+10,336,42))game.PetFirst=p.x>210;
+                if(Hit(31,BoardFooter,358,44))game.Start();
                 return;
             }
             if(session.Paused){
-                if(Hit(62,y+FiveSize*.5f-16,296,48))session.Pause(false);
-                else if(Hit(62,y+FiveSize*.5f+38,296,48)){
+                if(Hit(62,BoardMid-13,296,42))session.Pause(false);
+                else if(Hit(62,BoardMid+39,296,42)){
                     if(fiveRestart)game.Start();
                     else game.Close();
                 }
                 return;
             }
             if(session.Board.Done){
-                if(Hit(24,h-61,175,54))game.Close();
-                else if(Hit(210,h-61,186,54)){game.PetFirst=!game.PetFirst;game.Start();}
+                if(Hit(31,BoardFooter,171,44))game.Close();
+                else if(Hit(212,BoardFooter,177,44)){game.PetFirst=!game.PetFirst;game.Start();}
                 return;
             }
-            if(Hit(329,y-56,80,54)){PauseGomoku();return;}
-            if(Hit(24,h-61,110,54)){session.Undo();return;}
-            if(Hit(292,h-61,104,54)){PauseGomoku();fiveRestart=true;return;}
+            if(Hit(320,Rim,83,42)){PauseGomoku();return;}
+            if(Hit(31,BoardFooter,89,44)){session.Undo();return;}
+            if(Hit(300,BoardFooter,89,44)){PauseGomoku();fiveRestart=true;return;}
             if(cell<0||session.Board.Next!=Gomoku.Visitor)return;
             fivePressed=true;
             fiveFinger=finger;
@@ -62,77 +66,124 @@ public sealed partial class PetHud
         if(phase==TouchPhase.Ended&&fivePreview>=0)session.Play(fivePreview);
         if(phase==TouchPhase.Ended||phase==TouchPhase.Canceled)CancelGomokuInput();
     }
-
-    void FiveButton(string label,float x,float y,float width,bool selected=false)
+    void BoardClick(Vector2 pos)
     {
-        Box(x,y,width,42,selected?"4264C4":"E7EFFB",14);
+        if(!GlassReady||lift>0)return;
+        if(R(17,Rim,82,42).Contains(pos)){Back();return;}
+        var board=room.Board;
+        if(board.Done){
+            if(R(31,BoardFooter,358,44).Contains(pos))room.BeginRound();
+            return;
+        }
+        if(board.Thinking)return;
+        int x=Mathf.RoundToInt(((pos.x-ox)/unit-210)/ThreeStep)+1;
+        int y=Mathf.RoundToInt(((pos.y-oy)/unit-BoardMid)/ThreeStep)+1;
+        if((uint)x<3&&(uint)y<3)room.PlaceMark(3*y+x);
+    }
+    void BoardButton(string label,float x,float y,float width,bool selected=false)
+    {
+        Box(x,y+2,width,42,"30457724",15);
+        Box(x,y,width,42,selected?"4269C9":"FFFFFFEA",15);
         Text(label,x,y,width,42,15,selected?"FFFFFF":Ink,true);
     }
-    void DrawGomoku()
+    void BoardHeader(string title)
+    {
+        Text("‹ 返回",21,Rim+2,72,39,14,"33589F",true);
+        string line=room.SaveError?"存档写入失败，请检查可用空间":
+            Time.time<room.MessageEnd&&room.Message!=null?room.Caption(room.Message):null;
+        if(string.IsNullOrEmpty(line))Text(title,93,Rim+2,234,39,17,Ink,true);
+        else{
+            Text(title,93,Rim+6,234,17,13,Ink,true);
+            Text(line,89,Rim+22,242,17,12,"365DA6");
+        }
+        Box(33,Rim+40,354,.7f,"63769D45");
+    }
+    void DrawBoardPage()
+    {
+        float footer=BoardFooter+Rim-Rest;
+        if(Current==Panel.Board)DrawThree(footer);
+        else DrawGomoku(footer);
+    }
+    void DrawThree(float footer)
+    {
+        var b=room.Board;
+        BoardHeader(b.Done?(b.Result==0?"平局":b.Result>0?"大肥鱼赢啦":"你赢啦！"):b.Thinking?"大肥鱼在想…":"轮到你了");
+        float step=ThreeStep,d=step-6;
+        for(int i=0;i<9;i++){
+            float x=210+(i%3-1)*step,y=BoardMid+(i/3-1)*step;
+            Box(x-d/2,y-d/2+3,d,d,"39578342",15);
+            Box(x-d/2,y-d/2,d,d,b.Highlight(i)?"FFE5A1":"FFFFFFED",15);
+            if(b.cells[i]==1)Text("×",x-d/2,y-d*.56f,d,d,d*.84f,"EB7089",true);
+            else if(b.cells[i]==-1){
+                Dot(x,y,d*.62f,"456DCC");
+                Dot(x,y,d*.37f,b.Highlight(i)?"FFE5A1":"FAFCFF");
+            }
+        }
+        if(b.Done)BoardButton("再来一局",31,footer,358,true);
+        else{
+            Box(31,footer,358,42,"FFFFFFB0",15);
+            Text("○  你",44,footer,118,42,15,"365FBF",true);
+            Text("井字棋",153,footer,114,42,14,Muted,true);
+            Text("×  大肥鱼",259,footer,127,42,15,"C94966",true);
+        }
+    }
+    void DrawGomoku(float footer)
     {
         var game=room.Five;
         var s=game.Session;
-        float size=FiveSize,y=FiveTop,step=FiveStep,left=210-size/2,mid=y+size/2;
-        Card(10,y-55,400,size+114,23);
-        Text("‹ 返回",16,y-52,64,48,15,Ink,true);
-        Text(s==null?"五子棋":s.Paused?"已暂停":s.Board.Done?
+        float size=BoardSpan,y=BoardTop,step=FiveStep,left=210-size/2,mid=BoardMid;
+        BoardHeader(s==null?"五子棋":s.Paused?"已暂停":s.Board.Done?
             s.Outcome==GameOutcome.Win?"大肥鱼赢啦":s.Outcome==GameOutcome.Loss?"你赢啦！":"平局":
-            s.Board.Next==1?"大肥鱼在想…":"轮到你了",80,y-52,260,48,19,Ink,true);
-        if(s!=null&&!s.Paused&&!s.Board.Done)Text("暂停",330,y-52,72,48,15,Muted,true);
-        Box(left,y,size,size,"F7D99F",16);
+            s.Board.Next==1?"大肥鱼在想…":"轮到你了");
+        if(s==null){
+            float art=Mathf.Min(86,mid-Rim-141);
+            if(art>35)FiveArt(210,mid-96-art/2,art);
+            Text("横、竖或斜线先连五颗就赢",35,mid-88,350,39,16,Ink,true);
+            for(int i=0;i<3;i++)BoardButton(FiveLevels[i],42+i*114,mid-42,108,(int)game.Level==i);
+            BoardButton("我先下",42,mid+10,164,!game.PetFirst);
+            BoardButton("大肥鱼先下",214,mid+10,164,game.PetFirst);
+            Text("黑棋先行 · 按住预览，松手落子",36,mid+58,348,31,14,"455F92");
+            BoardButton("开始对局",31,footer,358,true);
+            return;
+        }
+        if(s.Paused){
+            Text(fiveRestart?"重新开始这局？":"休息一下",48,mid-85,324,38,19,Ink,true);
+            Text("放弃本局不计胜负",44,mid-51,332,31,13,"455F92");
+            BoardButton("继续对局",62,mid-13,296,true);
+            BoardButton(fiveRestart?"确认重开":"重新设置",62,mid+39,296);
+            return;
+        }
+        if(!s.Board.Done)Text("暂停",320,Rim+2,78,39,14,"33589F",true);
+        Box(left,y,size,size,"F5FAFFD0",15);
         for(int i=1;i<=15;i++){
-            Box(left+i*step-.5f,y+step,1,14*step,"A47747");
-            Box(left+step,y+i*step-.5f,14*step,1,"A47747");
+            Box(left+i*step-.5f,y+step,1,14*step,"7994BC");
+            Box(left+step,y+i*step-.5f,14*step,1,"7994BC");
         }
         for(int i=0;i<5;i++){
             int x=i==4?8:i%2==0?4:12,r=i==4?8:i<2?4:12;
-            Dot(left+x*step,y+r*step,5,"875831");
-        }
-        if(s==null||s.Paused){
-            Box(left,y,size,size,"583D2260",16);
-            Card(43,mid-109,334,218,18);
-            if(s==null){
-                Text("横、竖或斜线先连五颗就赢",48,mid-103,324,48,16,Ink,true);
-                for(int i=0;i<3;i++)FiveButton(FiveLevels[i],57+i*104,mid-46,98,(int)game.Level==i);
-                FiveButton("我先下",57,mid+8,149,!game.PetFirst);
-                FiveButton("大肥鱼先下",214,mid+8,149,game.PetFirst);
-                Text("黑棋先行 · 按住预览，松手落子",46,mid+54,328,47,14,Muted);
-                FiveButton("开始对局",30,h-56,360,true);
-            }else{
-                Text(fiveRestart?"重新开始这局？":"休息一下",48,mid-95,324,42,19,Ink,true);
-                Text("放弃本局不计胜负",44,mid-62,332,38,13,Muted);
-                FiveButton("继续对局",62,mid-14,296,true);
-                FiveButton(fiveRestart?"确认重开":"重新设置",62,mid+40,296);
-            }
-            return;
+            Dot(left+x*step,y+r*step,step*.24f,"4E678F");
         }
         var b=s.Board;
         for(int i=0;i<Gomoku.Capacity;i++){
             if(b[i]==0&&i!=fivePreview)continue;
-            float x=left+(i%15+1)*step,r=y+(i/15+1)*step,d=step*.86f;
+            float x=left+(i%15+1)*step,r=y+(i/15+1)*step,d=step*.87f;
             bool black=b[i]==b.First;
-            if(i==fivePreview){Dot(x,r,d,b.First==1?"FFFFFFAB":"20284399");continue;}
-            Dot(x,r+1.6f,d,"754A3177");
-            Dot(x,r,d,black?"202842":"FFFDF6");
+            if(i==fivePreview){Dot(x,r,d+2,"4F7BE4");Dot(x,r,d,b.First==1?"FFFFFF":"303964");continue;}
+            Dot(x,r+1,d+1,"40578788");
+            Dot(x,r,d,black?"232F50":"8394B9");
+            if(!black)Dot(x,r,d*.88f,"FFFFFF");
             Dot(x-d*.16f,r-d*.18f,d*.32f,black?"FFFFFF33":"FFFFFF");
             if(b.Highlight(i))Dot(x,r,d*.55f,"FF7953");
-            else if(i==b.Last)Dot(x,r,d*.28f,"F05C52");
+            else if(i==b.Last)Dot(x,r,d*.32f,"F05C52");
         }
         if(b.Done){
-            FiveButton("重新设置",24,h-56,175);
-            FiveButton("换先手再来",210,h-56,186,true);
+            BoardButton("重新设置",31,footer,171);
+            BoardButton("换先手再来",212,footer,177,true);
         }else{
-            if(b.CanUndo)FiveButton("悔棋",24,h-56,110);
-            else Text("悔棋",24,h-56,110,42,15,"A9B5C7");
-            Text((b.First==1?"你执白":"你执黑")+" · "+b.Count+" 手",134,h-56,158,42,15,Ink,true);
-            FiveButton("重开",292,h-56,104);
-        }
-        string line=room.SaveError?"存档写入失败，请检查可用空间":game.Comment;
-        if(line==null&&b.Done&&Time.time<room.MessageEnd&&room.Message!=null)line=room.Caption(room.Message);
-        if(line!=null){
-            float top=Mathf.Max(0,y-96);
-            Box(55,top,310,33,"303964ED",16);
-            Text(line,55,top,310,33,14,"FFFFFF");
+            if(b.CanUndo)BoardButton("悔棋",31,footer,89);
+            else Text("悔棋",31,footer,89,42,15,Muted);
+            Text((b.First==1?"你执白":"你执黑")+" · "+b.Count+" 手",120,footer,180,42,15,Ink,true);
+            BoardButton("重开",300,footer,89);
         }
     }
 }

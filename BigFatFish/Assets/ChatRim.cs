@@ -31,6 +31,7 @@ public sealed partial class PetHud
         liftGoal=next>.978f?1:next;
     }
     internal void ReleaseChat(Vector2 pixel,bool cancel){
+        EndGlassGesture(pixel,cancel);
         scrolling=false;
         if(!grabbing)return;
         if(!cancel)Pull(new Vector2(pixel.x,Screen.height-pixel.y));
@@ -41,15 +42,17 @@ public sealed partial class PetHud
         if(closing)return;
         room.FinishVoice(false);room.CancelChat();
         question=null;
+        CancelGlassGesture();
         grabbing=scrolling=false;
         liftGoal=0;closing=true;destination=next;afterChat=then;
     }
     internal bool Rise(){
         Measure();
         float dt=Mathf.Min(.05f,Time.captureFramerate>0?Time.deltaTime:Time.unscaledDeltaTime);
+        AdvanceGlassPage(dt);
         if(!closing&&rise<1){
             rise=Mathf.Min(1,rise+dt/1.04f);
-            if(rise==1&&room.Memory.recent.Count==0&&!room.Waiting)room.Speak(FishRoom.Greeting);
+            if(rise==1&&Current==Panel.Chat&&room.Memory.recent.Count==0&&!room.Waiting)room.Speak(FishRoom.Greeting);
         }
         if(liftGoal<1)travel=Mathf.Max(0,travel-dt/(closing?.29f:.24f));
         // Follow the finger immediately, letting the portrait emerge through the moving glass.

@@ -6,8 +6,6 @@ public sealed class GomokuMatch
     readonly FishRoom room;
     readonly Action save;
     int seen;
-    float commentTime;
-    public string Comment {get;private set;}
     public GomokuSession Session {get;private set;}
     public GomokuLevel Level {get;set;}=GomokuLevel.Normal;
     public bool PetFirst {get;set;}
@@ -30,18 +28,17 @@ public sealed class GomokuMatch
         if(Session!=null&&Session.Board.Done)Tick(0);
         Session?.Abort();
         Session=null;
-        Comment=null;
+        room.EndGameLine();
     }
     void React(Show show,string line)
     {
-        Comment=line;
-        commentTime=1.7f;
+        if(line==null&&Session.Board.Done)room.EndGameLine();
         room.Perform(show);
+        if(line!=null)room.Say(line,1.7f);
     }
     internal void Tick(float dt)
     {
         if(Session==null||Session.Paused)return;
-        if((commentTime-=dt)<=0)Comment=null;
         Session.Tick(dt);
         if(seen==Session.Version)return;
         seen=Session.Version;

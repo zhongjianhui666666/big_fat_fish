@@ -84,12 +84,6 @@ public partial class FishRoom : MonoBehaviour
                 View.transform.position+=Vector3.ProjectOnPlane(shift,View.transform.forward)*follow;
                 View.orthographicSize*=1-zoom;
             }
-            if(hud?.Current==PetHud.Panel.Gomoku){
-                // Keep her face above the board even on the short desktop window.
-                Vector3 focus=Home+Vector3.up*(baseScale*.78f);
-                var point=View.WorldToViewportPoint(focus);
-                View.transform.position+=View.transform.up*((point.y-.855f)*2*View.orthographicSize);
-            }
             Room.rug.localScale=new Vector3(1,1,1+.29f*portrait);
             Room.rug.localPosition=new Vector3(0,0,-.09f-.46f*portrait);
             Shader.SetGlobalVector("_RugBounds",new Vector4(0,Room.rug.TransformPoint(0,0,-.54f).z,1.09f,.81f*Room.rug.localScale.z));
@@ -201,8 +195,13 @@ public partial class FishRoom : MonoBehaviour
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
-    void Say(string s,float seconds=2.6f){
-        if(AtGlass)return;
+    internal void EndGameLine()
+    {
+        if(Message!=null&&IsReading(Message))FinishVoice(false);
+        MessageEnd=0;
+    }
+    internal void Say(string s,float seconds=2.6f){
+        if(AtGlass&&hud.Current==PetHud.Panel.Chat)return;
         sayTime=Time.time;Message=s;
         MessageEnd=Time.time+Mathf.Max(seconds,Speak(s)+.95f);
     }
@@ -297,13 +296,16 @@ public partial class FishRoom : MonoBehaviour
         Save();
     }
     public GomokuMatch Five {get;private set;}
+    internal void LeaveBoard()
+    {
+        EndGameLine();
+        ResetStage();
+    }
     internal bool OpenGomoku()
     {
         if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"||Life.caught||InStudio||PlayingTogether){
             Say("先等等我呀。");return false;
         }
-        Play("Idle",0);
-        actor.transform.position=Home;
         Life.lastTouch=Life.clock;
         Five=new GomokuMatch(this,Save);
         return true;
@@ -437,12 +439,14 @@ public partial class FishRoom : MonoBehaviour
         else if(Input.GetMouseButtonUp(0))Release(Input.mousePosition);
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
         if(DeskOpen)return;
-        if(AtGlass){GlassPose();return;}
+        if(AtGlass){
+            if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
+            else if(hud.Current==PetHud.Panel.Board)BoardTick();
+            GlassPose();return;
+        }
         // Let one-shot animations finish, but never lose a timed round while browsing.
         Echo.Tick();
         if(reference||(PlayingTogether&&hud.IsOpen))return;
-        if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
-        BoardTick();
         StageTick();
         elapsed+=Time.deltaTime;
         float p=Progress;

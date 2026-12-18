@@ -19,7 +19,7 @@ public sealed partial class PetHud
     readonly Texture2D[] icons;
     float opened;
     float Dock=>h-79;
-    float Top=>Current==Panel.Journal?(h-410)*.5f:Current==Panel.Settings?Dock-269:Current==Panel.Games?Dock-280:Dock-213;
+    float Top=>Current==Panel.Journal?(h-410)*.5f:Current==Panel.Settings?Dock-269:Dock-213;
     string draft="",keyDraft="";
     public bool ChatError;
     bool invalidKey;
@@ -38,7 +38,7 @@ public sealed partial class PetHud
     void Measure()
     {
         var safe=Screen.safeArea;
-        unit=Mathf.Max(.25f,Mathf.Min(safe.width/420f,safe.height/(Current==Panel.Gomoku?710f:475f)));
+        unit=Mathf.Max(.25f,Mathf.Min(safe.width/420f,safe.height/475f));
         w=420;h=safe.height/unit;ox=safe.center.x-w*unit/2;oy=Screen.height-safe.yMax;
     }
     Rect R(float x,float y,float width,float height)=>new Rect(ox+x*unit,oy+y*unit,width*unit,height*unit);
@@ -80,13 +80,18 @@ public sealed partial class PetHud
         =>GUI.DrawTexture(R(cx-size/2,cy-size/2,size,size),icons[id]);
     void Open(Panel panel)
     {
-        if(Current==Panel.Gomoku&&panel!=Current){CancelGomokuInput();room.Five.Close();}
+        if(OnBoard&&panel!=Current){
+            if(Current==Panel.Gomoku){CancelGomokuInput();room.Five.Close();}
+            room.LeaveBoard();
+        }
         if(Current==Panel.Voice){EndVoiceDrag();room.FinishVoice(false);}
         if(panel==Panel.Voice||panel==Panel.Echo)room.FinishVoice(false);
-        if(Current==Panel.Chat&&panel!=Panel.Chat){room.LeaveChat();question=null;}
-        if(panel==Panel.Chat&&Current!=panel){
+        if(OnGlass&&GlassTab(panel)){SwitchGlass(panel);return;}
+        if(OnGlass){CancelGlassGesture();room.LeaveChat();question=null;}
+        if(GlassTab(panel)){
             if(room.PlayingTogether){Close();return;}
-            room.EnterChat();ChatNotice=null;chatScroll=0;confirmClear=false;scrolling=showAnswerStart=false;
+            room.EnterChat(panel==Panel.Board);ResetGlassPage(panel);
+            ChatNotice=null;chatScroll=0;confirmClear=false;scrolling=showAnswerStart=false;
         }
         if(panel==Panel.Memory){longTab=true;confirmClear=false;detail=null;}
         if(Current==Panel.Echo)room.Echo.Stop();
@@ -103,24 +108,29 @@ public sealed partial class PetHud
         if(Current==Panel.Board||Current==Panel.Gomoku)Open(Panel.Games);
         else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory||Current==Panel.Voice)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
-        else if(Current==Panel.Chat)Dismiss();
+        else if(OnGlass)Dismiss();
         else Close();
     }
     public bool Click(Vector2 pixel)
     {
         Measure();
-        if(Current==Panel.Gomoku){GomokuInput(pixel,TouchPhase.Began,-1);return true;}
         var pos=new Vector2(pixel.x,Screen.height-pixel.y);
         bool Hit(float x,float y,float width,float height)=>R(x,y,width,height).Contains(pos);
         for(int i=0;i<5;i++)
             if(Hit(17.5f+i*Step,Dock,Step,68))
             {
                 var panel=(Panel)(i+1);
-                if(Current==Panel.Chat)Dismiss(panel==Current?Panel.Closed:panel);
+                if(OnGlass&&GlassTab(panel)){
+                    if(panel==Current)Dismiss();
+                    else Open(panel);
+                }
+                else if(Current==Panel.Chat)Dismiss(panel);
                 else Open(panel==Current?Panel.Closed:panel);
                 return true;
             }
-        if(Current==Panel.Chat){ChatClick(pos);return true;}
+        if(Current==Panel.Gomoku){if(pos.y<oy+Dock*unit)GomokuInput(pixel,TouchPhase.Began,-1);return true;}
+        if(Current==Panel.Board){BoardClick(pos);return true;}
+        if(OnGlass){BeginGlassGesture(pos);return true;}
         if(Current==Panel.Voice){VoiceClick(pos);return true;}
         if(Current==Panel.Memory){MemoryPanel(pos);return true;}
         if(!IsOpen)
@@ -144,22 +154,12 @@ public sealed partial class PetHud
             else if(!Hit(46,67,328,139))Close();
             return true;
         }
-        if(Current==Panel.Board){
-            var board=room.Board;
-            if(Hit(297,68,65,48)){Close();return true;}
-            if(board.Done&&Hit(223,161,116,47)){room.BeginRound();return true;}
-            if(!board.Done&&!board.Thinking&&Hit(81,76,138,138)){
-                int x=(int)(((pos.x-ox)/unit-81)/46),row=(int)(((pos.y-oy)/unit-76)/46);
-                room.PlaceMark(3*row+x);
-            }
-            return true;
-        }
         float y=Top;
         if(Current==Panel.Settings&&Hit(242,y+3,91,46)){Open(Panel.Memory);return true;}
         if(Current==Panel.Settings&&Hit(42,y+3,104,46)){Close();room.OpenDesk();return true;}
         if(Hit(334,y,52,52)){Close();return true;}
         if(Hit(34,y,52,52)){Back();return true;}
-        if(!Hit(32,y,356,Current==Panel.Journal?321:Current==Panel.Settings?255:Current==Panel.Games?266:199)){Close();return true;}
+        if(!Hit(32,y,356,Current==Panel.Journal?321:Current==Panel.Settings?255:199)){Close();return true;}
         switch(Current)
         {
             case Panel.Settings:
@@ -192,11 +192,6 @@ public sealed partial class PetHud
                     if(!invalidKey)Back();
                 }
                 break;
-            case Panel.Games:
-                if(Hit(48,y+56,324,59)){if(room.OpenGomoku())Open(Panel.Gomoku);else Close();}
-                else if(Hit(48,y+123,324,59)){Close();room.StartStarGame();}
-                else if(Hit(48,y+190,324,59)){if(room.BeginRound())Open(Panel.Board);else Close();}
-                break;
         }
         return true;
     }
@@ -210,7 +205,7 @@ public sealed partial class PetHud
         for(int i=0;i<5;i++)
         {
             float x=56+i*Step;
-            bool on=(i==2&&Current==Panel.Board)||Current==(Panel)(i+1)||(i==4&&(Current==Panel.Journal||Current==Panel.Key||Current==Panel.Echo));
+            bool on=(i==2&&OnBoard)||Current==(Panel)(i+1)||(i==4&&(Current==Panel.Journal||Current==Panel.Key||Current==Panel.Echo));
             float lift=on?3+Mathf.Sin(Mathf.Clamp01((Time.unscaledTime-opened)*5)*Mathf.PI)*3:0;
             if(on)Box(x-33,y+4,66,57,i==0?"FFECCF":"DDEEFF",19);
             Icon(i,x,y+24-lift,on?39:35);
@@ -259,7 +254,7 @@ public sealed partial class PetHud
         float y=Top;
         bool journal=Current==Panel.Journal;
         string title=journal?"大肥鱼的手账":Current==Panel.Key?"API Key":names[(int)Current-1];
-        Card(32,y,356,journal?321:Current==Panel.Settings?255:Current==Panel.Games?266:199,24);
+        Card(32,y,356,journal?321:Current==Panel.Settings?255:199,24);
         Text(title,86,y+5,248,45,18,Ink,true);
         if(journal||Current==Panel.Key)Text("‹",34,y-1,52,52,25,Muted,true);
         Dot(359,y+27,29,"E9F0FA");
@@ -285,11 +280,6 @@ public sealed partial class PetHud
                 break;
             case Panel.Journal:
                 Journal(y);
-                break;
-            case Panel.Games:
-                Row(y+56,2,"五子棋","连成五子就赢");
-                Row(y+123,2,"捉星星","和大肥鱼一起玩");
-                Row(y+190,2,"井字棋","和我比一局");
                 break;
             case Panel.Diary:
                 if(!room.Connected){
@@ -363,24 +353,6 @@ public sealed partial class PetHud
         if((page+1)*8<life.history.Count)Text("下一页",278,y+274,104,46,13,Ink,true);
         Text($"{page+1} / {Mathf.Max(1,(life.history.Count+7)/8)}",154,y+274,112,46,12,Muted);
     }
-    void BoardView()
-    {
-        var board=room.Board;
-        Card(72,67,276,156,19);
-        for(int i=0;i<9;i++){
-            float x=83+46*(i%3),y=78+46*(i/3);
-            Box(x,y,42,42,board.Highlight(i)?"FFE499":"E5EEFB",11);
-            if(board.cells[i]==1)Icon(0,x+21,y+21,35);
-            else if(board.cells[i]==-1){Dot(x+21,y+21,25,"5685D8");Dot(x+21,y+21,15,board.Highlight(i)?"FFE499":"E5EEFB");}
-        }
-        Text("×",304,68,43,39,20,Muted,true);
-        Text("井字棋",225,71,81,35,15,Ink,true);
-        Text(board.Done?(board.Result==0?"平局":board.Result>0?"大肥鱼赢了":"你赢啦"):board.Thinking?"她在想…":"轮到你了",220,115,122,31,14,Ink,true);
-        if(board.Done){
-            Box(231,163,99,42,"496CC3",15);
-            Text("再来一局",231,163,99,42,13,"FFFFFF",true);
-        }else Text("你执蓝圈",221,154,120,41,13,Muted);
-    }
     void Emote()
     {
         var mark=room.Mark;
@@ -398,8 +370,7 @@ public sealed partial class PetHud
     public void Draw()
     {
         Measure();
-        if(Current==Panel.Gomoku){if(Event.current.type==EventType.Repaint)DrawGomoku();return;}
-        if(Current==Panel.Chat){ChatPanel();return;}
+        if(OnGlass){ChatPanel();return;}
         if(Current==Panel.Voice){if(Event.current.type==EventType.Repaint){VoicePanel();Navigation();}return;}
         if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}return;}
         if(Event.current.type!=EventType.Repaint){InputField();return;}
@@ -425,7 +396,6 @@ public sealed partial class PetHud
         }
         Emote();
         if(Current==Panel.Echo)EchoView();
-        else if(Current==Panel.Board){BoardView();Message();}
         else if(IsOpen)
         {
             if(Current==Panel.Feed)Food();

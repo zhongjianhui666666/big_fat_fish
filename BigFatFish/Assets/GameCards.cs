@@ -1,0 +1,232 @@
+using UnityEngine;
+
+public sealed partial class PetHud
+{
+    internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku;
+    internal bool OnGlass=>GlassTab(Current);
+    static bool GlassTab(Panel panel)=>panel==Panel.Chat||panel==Panel.Games||panel==Panel.Gomoku||panel==Panel.Board;
+    float pageOffset,pageVelocity;
+    bool trackingGlass,sideways,vertical;
+    Vector2 pressPoint;
+    int selectedCard=-1;
+    internal bool GlassReady=>!closing&&rise==1&&pageOffset==PageGoal;
+    float PageGoal=>Current==Panel.Chat?0:1;
+    void ResetGlassPage(Panel tab)
+    {
+        CancelGlassGesture();
+        pageOffset=tab==Panel.Chat?0:1;
+        pageVelocity=0;
+    }
+    void SwitchGlass(Panel tab)
+    {
+        if(closing||!GlassTab(tab))return;
+        CancelGlassGesture();
+        if(Current==tab)return;
+        if(tab==Panel.Board||tab==Panel.Gomoku){
+            liftGoal=0;
+            pageOffset=1;
+            pageVelocity=0;
+        }
+        if(tab==Panel.Games){
+            // A chat request belongs to its composer. Keep unsent content for a retry.
+            if(room.Waiting){room.CancelChat();FailQuestion("已停止，问题已保留");}
+            room.FinishVoice(false);
+            GUIUtility.keyboardControl=0;
+        }
+        Current=tab;
+        opened=Time.unscaledTime;
+    }
+    void AdvanceGlassPage(float dt)
+    {
+        if(sideways||pageOffset==PageGoal)return;
+        pageOffset=Mathf.SmoothDamp(pageOffset,PageGoal,ref pageVelocity,.105f,20,dt);
+        if(Mathf.Abs(pageOffset-PageGoal)<.002f){pageOffset=PageGoal;pageVelocity=0;}
+    }
+    void DrawGlassPages(float y,float height)
+    {
+        var clip=R(17,y,386,height);
+        float oldX=ox,oldY=oy;
+        GUI.BeginGroup(clip);
+        ox-=clip.x+(OnBoard?0:386*unit*pageOffset);
+        oy-=clip.y;
+        if(OnBoard){
+            inHeader=true;
+            DrawBoardPage();
+        }
+        else if(pageOffset<1){
+            DrawChatPage(y,height);
+            if(pageOffset>0&&!room.Waiting&&y-Rest<108)
+                Text(draft.Length==0?"跟大肥鱼说点什么…":draft,75,Dock-65+y-Rest,244,36,13,
+                    draft.Length==0?Muted:Ink,false,TextAnchor.MiddleLeft);
+        }
+        if(!OnBoard&&pageOffset>0){
+            ox+=386*unit;
+            if(pageOffset>=.5f)inHeader=true;
+            Box(35,y+35,350,.7f,"748BB644");
+            if(travel<1)Icon(2,40,y+19,23);
+            Text("小游戏",57,y+2,74,34,15,Ink,true,TextAnchor.MiddleLeft);
+            Text("挑一个，和我一起玩吧！",127,y+2,219,34,12,"455F92",false,TextAnchor.MiddleLeft);
+            Text("×",358,y,44,34,20,Ink,true);
+            GameCards(y,selectedCard);
+        }
+        ox=oldX;oy=oldY;
+        GUI.EndGroup();
+    }
+
+    void CancelGlassGesture()
+    {
+        selectedCard=-1;
+        trackingGlass=sideways=vertical=scrolling=false;
+    }
+    void BeginGlassGesture(Vector2 pos)
+    {
+        CancelGlassGesture();
+        if(closing||Slide<.95f||pageOffset!=PageGoal)return;
+        if(Current==Panel.Chat){
+            ChatClick(pos);
+            if(!scrolling)return;
+        }else{
+            if(R(358,Rim,50,37).Contains(pos)){Dismiss();return;}
+            if(R(17,Rim-5,341,40).Contains(pos)){Grab(pos);return;}
+            if(!R(17,Rim+35,386,Dock-43-Rim).Contains(pos))return;
+            selectedCard=GameAt(pos);
+        }
+        trackingGlass=true;
+        pressPoint=pos;
+    }
+    internal void MoveGlass(Vector2 screen)
+    {
+        if(grabbing){ScrollChat(screen);return;}
+        if(!trackingGlass)return;
+        var delta=(new Vector2(screen.x,Screen.height-screen.y)-pressPoint)/unit;
+        if(!vertical&&!sideways&&delta.sqrMagnitude>64){
+            sideways=Mathf.Abs(delta.x)>Mathf.Abs(delta.y)*1.2f;
+            vertical=!sideways;
+            selectedCard=-1;
+            if(sideways){scrolling=false;pageVelocity=0;}
+        }
+        if(sideways)pageOffset=Mathf.Clamp01(PageGoal-delta.x/386);
+        else if(vertical&&Current==Panel.Chat)ScrollChat(screen);
+    }
+    void EndGlassGesture(Vector2 screen,bool cancel)
+    {
+        if(!trackingGlass)return;
+        if(!cancel)MoveGlass(screen);
+        int card=selectedCard;
+        bool change=!cancel&&sideways&&Mathf.Abs(pageOffset-PageGoal)>.15f;
+        CancelGlassGesture();
+        if(change)SwitchGlass(Current==Panel.Games?Panel.Chat:Panel.Games);
+        else if(!cancel&&card>=0&&GameAt(new Vector2(screen.x,Screen.height-screen.y))==card)
+        {
+            if(card==2)Dismiss(then:room.StartStarGame);
+            else LaunchGame(card);
+        }
+    }
+
+    // Logical coordinates relative to the resting glass. Drawing and hit testing share geometry.
+    Rect GameCard(int index)
+    {
+        float space=Dock-8-Rest-36;
+        float gap=Mathf.Clamp(space*.035f,7,14);
+        float row=Mathf.Min(224,(space-3*gap)*.59f);
+        float y=Rest+36+gap;
+        if(index<2)return new Rect(29+index*186,y,176,row);
+        return new Rect(29,y+row+gap,362,Mathf.Min(152,space-row-3*gap));
+    }
+    internal Vector2 GameCardCenter(int index)
+    {
+        var center=GameCard(index).center;
+        return new Vector2(ox+center.x*unit,Screen.height-oy-center.y*unit);
+    }
+    int GameAt(Vector2 pos)
+    {
+        var local=new Vector2((pos.x-ox)/unit,(pos.y-oy)/unit);
+        for(int i=0;i<3;i++)if(GameCard(i).Contains(local))return i;
+        return -1;
+    }
+    void LaunchGame(int index)
+    {
+        if(index==0){if(room.OpenGomoku())Open(Panel.Gomoku);}
+        else if(index==1&&room.BeginRound())Open(Panel.Board);
+    }
+    void GameCards(float y,int pressed)
+    {
+        float old=oy;
+        oy+=(y-Rest)*unit;
+        for(int i=0;i<3;i++){
+            Rect card=GameCard(i);
+            float x=card.x,t=card.y+(pressed==i?2:0),width=card.width,height=card.height;
+            float cx=card.center.x;
+            Box(x,t+3,width,height,"37589530",17);
+            Box(x,t,width,height,pressed==i?"E9F2FF":"FFFFFFF5",17);
+            if(i<2){
+                float art=height-(height>=150?64:47);
+                Box(x+5,t+5,width-10,art,i==0?"FFEDD1":"E3EDFF",14);
+                float d=Mathf.Min(112,art*.84f);
+                if(i==0)FiveArt(cx,t+5+art/2,d);
+                else ThreeArt(cx,t+5+art/2,d);
+                Text(i==0?"五子棋":"井字棋",x+14,t+art+8,118,32,17,Ink,true,TextAnchor.MiddleLeft);
+                if(height>=150)Text(i==0?"三档难度 · 连五获胜":"轮流落子 · 三点一线",x+14,t+art+35,146,21,12,Muted,false,TextAnchor.MiddleLeft);
+                CardArrow(x+width-24,t+art+25);
+            }else{
+                float a=Mathf.Min(146,height*1.32f);
+                Box(x+5,t+5,a,height-10,"D8F5F3",14);
+                StarArt(x+5+a/2,t+height/2,Mathf.Min(height-16,a*.72f));
+                float left=x+a+19;
+                Text("捉星星",left,t+height/2-25,110,29,17,Ink,true,TextAnchor.MiddleLeft);
+                Text("和我一起接住三颗星",left,t+height/2+3,154,23,12,Muted,false,TextAnchor.MiddleLeft);
+                CardArrow(x+width-24,t+height/2);
+            }
+        }
+        oy=old;
+    }
+    void CardArrow(float x,float y)
+    {
+        Dot(x,y,26,"E7EEFF");
+        Text("›",x-13,y-15,26,27,20,"4264C4",true);
+    }
+    void FiveArt(float cx,float cy,float d)
+    {
+        float x=cx-d/2,y=cy-d/2,u=d/8;
+        Box(x,y+2,d,d,"CB8356",8);
+        Box(x,y,d,d,"F7C77C",8);
+        for(int i=1;i<8;i++){
+            Box(x+u*i-.45f,y+u,.9f,6*u,"BA8050");
+            Box(x+u,y+u*i-.45f,6*u,.9f,"BA8050");
+        }
+        void Stone(int a,int b,bool black){
+            Dot(x+a*u,y+b*u+1,u,"975D38");
+            Dot(x+a*u,y+b*u,u,black?"303964":"FFFFFF");
+        }
+        Stone(2,6,true);Stone(3,5,true);Stone(4,4,true);Stone(5,3,true);
+        Stone(2,4,false);Stone(3,4,false);Stone(4,3,false);Stone(5,5,false);
+        Dot(x+5*u,y+3*u,u*.36f,"FF826E");
+    }
+    void ThreeArt(float x,float y,float d)
+    {
+        float u=d/3;
+        for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+            float a=x+u*i,b=y+u*j;
+            Box(a-u*.46f,b-u*.46f+2,u*.92f,u*.92f,"99ADE5",6);
+            Box(a-u*.46f,b-u*.46f,u*.92f,u*.92f,"FFFFFF",6);
+            if(i==j)Text("×",a-u*.5f,b-u*.56f,u,u,u*.83f,"EC758A",true);
+            else if(i==-j||i==0&&j==-1){
+                Dot(a,b,u*.62f,"4878DB");Dot(a,b,u*.33f,"FFFFFF");
+            }
+        }
+    }
+    void StarArt(float x,float y,float d)
+    {
+        void Star(float a,float b,float size){
+            Text("★",a-size,b-size+2,size*2,size*2,size,"E78D3B",true);
+            Text("★",a-size,b-size,size*2,size*2,size,"FFCC47",true);
+        }
+        Star(x-d*.47f,y-d*.13f,d*.38f);
+        Star(x+d*.48f,y-d*.24f,d*.35f);
+        Star(x,y-d*.16f,d*.63f);
+        Box(x-d*.37f,y+d*.17f,d*.74f,d*.22f,"3E83BC",8);
+        Box(x-d*.43f,y+d*.1f,d*.86f,d*.14f,"43BFC4",7);
+        Dot(x-d*.18f,y+d*.29f,d*.06f,"FFFFFF");
+        Dot(x+d*.18f,y+d*.29f,d*.06f,"FFFFFF");
+    }
+}
