@@ -10,7 +10,7 @@ public sealed partial class PetHud
     readonly Dictionary<string,Color> colors=new Dictionary<string,Color>();
     float unit,w,h,ox,oy;
     int page;
-    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice }
+    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice, Gomoku }
     public Panel Current {get;private set;}
     public bool IsOpen=>Current!=Panel.Closed;
     Panel returnTo;
@@ -19,7 +19,7 @@ public sealed partial class PetHud
     readonly Texture2D[] icons;
     float opened;
     float Dock=>h-79;
-    float Top=>Current==Panel.Journal?(h-410)*.5f:Current==Panel.Settings?Dock-269:Dock-213;
+    float Top=>Current==Panel.Journal?(h-410)*.5f:Current==Panel.Settings?Dock-269:Current==Panel.Games?Dock-280:Dock-213;
     string draft="",keyDraft="";
     public bool ChatError;
     bool invalidKey;
@@ -38,7 +38,7 @@ public sealed partial class PetHud
     void Measure()
     {
         var safe=Screen.safeArea;
-        unit=Mathf.Max(.25f,Mathf.Min(safe.width/420f,safe.height/475f));
+        unit=Mathf.Max(.25f,Mathf.Min(safe.width/420f,safe.height/(Current==Panel.Gomoku?710f:475f)));
         w=420;h=safe.height/unit;ox=safe.center.x-w*unit/2;oy=Screen.height-safe.yMax;
     }
     Rect R(float x,float y,float width,float height)=>new Rect(ox+x*unit,oy+y*unit,width*unit,height*unit);
@@ -80,6 +80,7 @@ public sealed partial class PetHud
         =>GUI.DrawTexture(R(cx-size/2,cy-size/2,size,size),icons[id]);
     void Open(Panel panel)
     {
+        if(Current==Panel.Gomoku&&panel!=Current){CancelGomokuInput();room.Five.Close();}
         if(Current==Panel.Voice){EndVoiceDrag();room.FinishVoice(false);}
         if(panel==Panel.Voice||panel==Panel.Echo)room.FinishVoice(false);
         if(Current==Panel.Chat&&panel!=Panel.Chat){room.LeaveChat();question=null;}
@@ -99,7 +100,7 @@ public sealed partial class PetHud
     public void Close()=>Open(Panel.Closed);
     public void Back()
     {
-        if(Current==Panel.Board)Open(Panel.Games);
+        if(Current==Panel.Board||Current==Panel.Gomoku)Open(Panel.Games);
         else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory||Current==Panel.Voice)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
         else if(Current==Panel.Chat)Dismiss();
@@ -108,6 +109,7 @@ public sealed partial class PetHud
     public bool Click(Vector2 pixel)
     {
         Measure();
+        if(Current==Panel.Gomoku){GomokuInput(pixel,TouchPhase.Began,-1);return true;}
         var pos=new Vector2(pixel.x,Screen.height-pixel.y);
         bool Hit(float x,float y,float width,float height)=>R(x,y,width,height).Contains(pos);
         for(int i=0;i<5;i++)
@@ -157,7 +159,7 @@ public sealed partial class PetHud
         if(Current==Panel.Settings&&Hit(42,y+3,104,46)){Close();room.OpenDesk();return true;}
         if(Hit(334,y,52,52)){Close();return true;}
         if(Hit(34,y,52,52)){Back();return true;}
-        if(!Hit(32,y,356,Current==Panel.Journal?321:Current==Panel.Settings?255:199)){Close();return true;}
+        if(!Hit(32,y,356,Current==Panel.Journal?321:Current==Panel.Settings?255:Current==Panel.Games?266:199)){Close();return true;}
         switch(Current)
         {
             case Panel.Settings:
@@ -191,8 +193,9 @@ public sealed partial class PetHud
                 }
                 break;
             case Panel.Games:
-                if(Hit(48,y+56,324,59)){Close();room.StartStarGame();}
-                else if(Hit(48,y+123,324,59)){if(room.BeginRound())Open(Panel.Board);else Close();}
+                if(Hit(48,y+56,324,59)){if(room.OpenGomoku())Open(Panel.Gomoku);else Close();}
+                else if(Hit(48,y+123,324,59)){Close();room.StartStarGame();}
+                else if(Hit(48,y+190,324,59)){if(room.BeginRound())Open(Panel.Board);else Close();}
                 break;
         }
         return true;
@@ -256,7 +259,7 @@ public sealed partial class PetHud
         float y=Top;
         bool journal=Current==Panel.Journal;
         string title=journal?"大肥鱼的手账":Current==Panel.Key?"API Key":names[(int)Current-1];
-        Card(32,y,356,journal?321:Current==Panel.Settings?255:199,24);
+        Card(32,y,356,journal?321:Current==Panel.Settings?255:Current==Panel.Games?266:199,24);
         Text(title,86,y+5,248,45,18,Ink,true);
         if(journal||Current==Panel.Key)Text("‹",34,y-1,52,52,25,Muted,true);
         Dot(359,y+27,29,"E9F0FA");
@@ -284,8 +287,9 @@ public sealed partial class PetHud
                 Journal(y);
                 break;
             case Panel.Games:
-                Row(y+56,2,"捉星星","和大肥鱼一起玩");
-                Row(y+123,2,"井字棋","和我比一局");
+                Row(y+56,2,"五子棋","连成五子就赢");
+                Row(y+123,2,"捉星星","和大肥鱼一起玩");
+                Row(y+190,2,"井字棋","和我比一局");
                 break;
             case Panel.Diary:
                 if(!room.Connected){
@@ -394,6 +398,7 @@ public sealed partial class PetHud
     public void Draw()
     {
         Measure();
+        if(Current==Panel.Gomoku){if(Event.current.type==EventType.Repaint)DrawGomoku();return;}
         if(Current==Panel.Chat){ChatPanel();return;}
         if(Current==Panel.Voice){if(Event.current.type==EventType.Repaint){VoicePanel();Navigation();}return;}
         if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}return;}

@@ -84,6 +84,12 @@ public partial class FishRoom : MonoBehaviour
                 View.transform.position+=Vector3.ProjectOnPlane(shift,View.transform.forward)*follow;
                 View.orthographicSize*=1-zoom;
             }
+            if(hud?.Current==PetHud.Panel.Gomoku){
+                // Keep her face above the board even on the short desktop window.
+                Vector3 focus=Home+Vector3.up*(baseScale*.78f);
+                var point=View.WorldToViewportPoint(focus);
+                View.transform.position+=View.transform.up*((point.y-.855f)*2*View.orthographicSize);
+            }
             Room.rug.localScale=new Vector3(1,1,1+.29f*portrait);
             Room.rug.localPosition=new Vector3(0,0,-.09f-.46f*portrait);
             Shader.SetGlobalVector("_RugBounds",new Vector4(0,Room.rug.TransformPoint(0,0,-.54f).z,1.09f,.81f*Room.rug.localScale.z));
@@ -191,7 +197,7 @@ public partial class FishRoom : MonoBehaviour
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
-        if(value){Echo?.Stop();Release(Vector2.zero,true);Save();}
+        if(value){hud?.PauseGomoku();Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
@@ -290,6 +296,18 @@ public partial class FishRoom : MonoBehaviour
         Say(Life.night?"开盏小灯，看星星吧。":"早安，小鱼！",2);
         Save();
     }
+    public GomokuMatch Five {get;private set;}
+    internal bool OpenGomoku()
+    {
+        if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"||Life.caught||InStudio||PlayingTogether){
+            Say("先等等我呀。");return false;
+        }
+        Play("Idle",0);
+        actor.transform.position=Home;
+        Life.lastTouch=Life.clock;
+        Five=new GomokuMatch(this,Save);
+        return true;
+    }
     public void StartStarGame()
     {
         if(Activity=="Caught")Explain();
@@ -387,7 +405,10 @@ public partial class FishRoom : MonoBehaviour
         VoiceTick();
         if(DeskOpen){DeskUpdate();return;}
         RestoreAccents();
-        if(Input.GetKeyDown(KeyCode.F2)){OpenDesk();return;}
+        if(Input.GetKeyDown(KeyCode.F2)){
+            if(hud.Current==PetHud.Panel.Gomoku)hud.Back();
+            OpenDesk();return;
+        }
         RemoveOffset();
         FitScreen();
         Life.Advance(PetLife.Now);
@@ -401,11 +422,17 @@ public partial class FishRoom : MonoBehaviour
             Play(Input.GetKeyDown(KeyCode.J)?"Jump":"Stomp",Input.GetKeyDown(KeyCode.J)?2:5);
         }
         if(Input.GetKeyDown(KeyCode.Escape)){if(hud.IsOpen)hud.Back();else Application.Quit();}
+        if(hud.Current==PetHud.Panel.Gomoku&&Activity!="Idle")hud.Back();
         if(Input.touchCount>0)
         {
             var t=Input.GetTouch(0);
-            if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)Release(t.position,t.phase==TouchPhase.Canceled);
+            if(hud.Current==PetHud.Panel.Gomoku)hud.GomokuInput(t.position,t.phase,t.fingerId);
+            else if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)Release(t.position,t.phase==TouchPhase.Canceled);
             else Pointer(t.position,t.phase==TouchPhase.Began);
+        }
+        else if(hud.Current==PetHud.Panel.Gomoku){
+            if(Input.GetMouseButtonUp(0))hud.GomokuInput(Input.mousePosition,TouchPhase.Ended,-1);
+            else if(Input.GetMouseButton(0))hud.GomokuInput(Input.mousePosition,Input.GetMouseButtonDown(0)?TouchPhase.Began:TouchPhase.Moved,-1);
         }
         else if(Input.GetMouseButtonUp(0))Release(Input.mousePosition);
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
@@ -414,6 +441,7 @@ public partial class FishRoom : MonoBehaviour
         // Let one-shot animations finish, but never lose a timed round while browsing.
         Echo.Tick();
         if(reference||(PlayingTogether&&hud.IsOpen))return;
+        if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
         BoardTick();
         StageTick();
         elapsed+=Time.deltaTime;
