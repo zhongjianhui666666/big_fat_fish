@@ -17,24 +17,48 @@ public final class PhotoPicker extends Fragment {
     private static volatile int state;
     public static int status(){return state;}
     public static byte[] take(){byte[] data=photo;photo=null;state=0;return data;}
-    public static void open(Activity a){
+    private static String exporting;
+    public static void document(Activity a){launch(a,82);}
+    public static void exportJson(Activity a,String text){exporting=text;launch(a,83);}
+    public static void open(Activity a){launch(a,81);}
+    private static void launch(Activity a,int code){
         state=1;
         a.runOnUiThread(()->{
             try{
                 PhotoPicker picker=new PhotoPicker();
                 a.getFragmentManager().beginTransaction().add(picker,"chatPhoto").commitNow();
-                Intent i=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-                picker.startActivityForResult(i,81);
+                Intent i=new Intent(code==83?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_GET_CONTENT)
+                    .setType(code==81?"image/*":"application/json").addCategory(Intent.CATEGORY_OPENABLE);
+                if(code==83)i.putExtra(Intent.EXTRA_TITLE,"BigFatFish.json");
+                picker.startActivityForResult(i,code);
             }catch(Exception e){state=-1;}
         });
     }
     @Override public void onActivityResult(int code,int result,Intent data){
         Activity a=getActivity();
+        String payload=exporting;exporting=null;
         if(a==null||result!=Activity.RESULT_OK||data==null||data.getData()==null)state=0;
         else new Thread(()->{
             try{
                 Uri uri=data.getData();
                 if(!"content".equals(uri.getScheme()))throw new Exception();
+                if(code==83){
+                    try(java.io.OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){
+                        out.write(payload.getBytes("UTF-8"));
+                    }
+                    photo=new byte[0];state=2;return;
+                }
+                if(code==82){
+                    ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+                    try(InputStream in=a.getContentResolver().openInputStream(uri)){
+                        byte[] chunk=new byte[8192];int count;
+                        while((count=in.read(chunk))!=-1){
+                            if(buffer.size()+count>64*1024*1024)throw new Exception();
+                            buffer.write(chunk,0,count);
+                        }
+                    }
+                    photo=buffer.toByteArray();state=2;return;
+                }
                 BitmapFactory.Options o=new BitmapFactory.Options();
                 o.inJustDecodeBounds=true;
                 try(InputStream in=a.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,o);}

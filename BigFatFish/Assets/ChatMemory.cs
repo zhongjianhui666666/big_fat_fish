@@ -20,15 +20,21 @@ public sealed class ChatMemory
         public string persona;
         public bool share,noHistory,noActivity;
         public List<Note> entries;
+        public List<MatchRecord> matches;
+        public bool stopRecording,muteRematch;
+        public long lastRematch;
+        public string epoch;
     }
-    public sealed class Turn
+    [Serializable] public sealed class Turn
     {
         public string question,answer;
-        public Texture2D photo;
+        public string id,epoch;
+        public long utc;
+        [NonSerialized] public Texture2D photo;
         public bool local;
     }
     public readonly List<Turn> recent=new List<Turn>();
-    Store data=new Store{version=2,entries=new List<Note>(),persona=DefaultPersona};
+    Store data=new Store{version=2,matches=new List<MatchRecord>(),entries=new List<Note>(),persona=DefaultPersona};
     public IReadOnlyList<Note> notes=>data.entries;
     public string Persona=>data.persona;
     public bool Share=>data.share;
@@ -44,6 +50,7 @@ public sealed class ChatMemory
     public static ChatMemory Load(string file)
     {
         var m=new ChatMemory{path=file};
+        m.ReadArchive();
         if(file==null)return m;
         try{
             if(File.Exists(file+".tmp"))File.Delete(file+".tmp");
@@ -67,6 +74,10 @@ public sealed class ChatMemory
                 foreach(var n in d.entries)
                     if(n==null||!Guid.TryParseExact(n.id,"N",out _)||!ids.Add(n.id)||!Valid(n.text,96)||
                        !Valid(n.source,16)||n.modified<0||n.modified>253402300799L)throw new InvalidDataException();
+                if(d.matches==null)d.matches=new List<MatchRecord>(); // early v2
+                if(d.matches.Count>MatchLimit)throw new InvalidDataException();
+                foreach(var game in d.matches)
+                    if(game==null||!game.Valid()||!ids.Add(game.id))throw new InvalidDataException();
                 m.data=d;
             }
         }catch(Exception){m.data.entries.Clear();m.Warning="记忆文件异常，已保留原件并停写";m.path="";}
@@ -89,29 +100,228 @@ public sealed class ChatMemory
             Warning="写入失败，尚未保存";return false;
         }
     }
-    Store Copy()=>new Store{version=2,persona=Persona,share=Share,noHistory=!History,noActivity=!Activity,entries=new List<Note>(notes)};
+    Store Copy()=>new Store{version=2,persona=Persona,share=Share,noHistory=!History,noActivity=!Activity,entries=new List<Note>(notes),
+        epoch=data.epoch,matches=new List<MatchRecord>(data.matches),stopRecording=data.stopRecording,muteRematch=data.muteRematch,lastRematch=data.lastRematch};
     public bool Configure(string persona,bool share,bool history,bool activity)
     {
         if(!Valid(persona,320)){Warning="人设不能为空或包含凭据";return false;}
         var next=Copy();
         next.persona=persona.Trim();next.share=share;next.noHistory=!history;next.noActivity=!activity;
-        if(!Save(next))return false;
-        Remove();return true;
+        return Save(next);
+    }
+    // Results come only from settled games. They never enter the editable profile.
+    public const int MatchLimit=128;
+    [Serializable] public sealed class MatchRecord
+    {
+        public string id,day;
+        public long utc;
+        public int sequence,moves,blocks;
+        public bool petFirst;
+        public GomokuLevel level;
+        public GameOutcome outcome;
+        public string Result=>outcome==GameOutcome.Win?"我赢啦":outcome==GameOutcome.Loss?"你赢啦":"打平了";
+        public string Difficulty=>level==GomokuLevel.Easy?"简单":level==GomokuLevel.Hard?"困难":"普通";
+        public string Summary=>$"{day} · {Difficulty} · {Result}\n{moves} 手 · {(petFirst?"我":"你")}先下 · 我防守 {blocks} 次";
+        internal bool Valid()=>Guid.TryParseExact(id,"N",out _)&&sequence>0&&utc>0&&utc<=253402300799L&&
+            DateTime.TryParseExact(day,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)&&
+            moves>=9&&moves<=Gomoku.Capacity&&blocks>=0&&blocks<=moves/2&&
+            Enum.IsDefined(typeof(GomokuLevel),level)&&(outcome==GameOutcome.Win||outcome==GameOutcome.Loss||outcome==GameOutcome.Draw);
+    }
+    public IReadOnlyList<MatchRecord> Matches=>data.matches;
+    public bool Recording=>!data.stopRecording;
+    public bool Rematch=>!data.muteRematch;
+    public bool GameOptions(bool record,bool recall)
+    {
+        var next=Copy();next.stopRecording=!record;next.muteRematch=!recall;
+        return Save(next);
+    }
+    internal bool Record(in PetEvent<GomokuSnapshot> e)
+    {
+        var g=e.data;
+        if(!Recording||g.action!=GomokuAction.End||e.sessionId==Guid.Empty||e.utcSeconds<=0||e.utcSeconds>253402300799L)return false;
+        string id=e.sessionId.ToString("N");
+        if(data.matches.Exists(x=>x.id==id))return false;
+        var item=new MatchRecord{id=id,sequence=e.sequence,utc=e.utcSeconds,
+            day=DateTimeOffset.FromUnixTimeSeconds(e.utcSeconds).ToLocalTime().ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
+            moves=g.moves,blocks=g.petBlocks,level=g.level,outcome=g.outcome,petFirst=g.petFirst};
+        if(!item.Valid())return false;
+        var next=Copy();
+        next.matches.Insert(0,item);
+        if(next.matches.Count>MatchLimit)next.matches.RemoveAt(MatchLimit);
+        return Save(next);
+    }
+    public bool ForgetGame(int index=-1)
+    {
+        if(index>=Matches.Count)return false;
+        var next=Copy();
+        if(index<0)next.matches.Clear();else next.matches.RemoveAt(index);
+        if(index<=0&&next.matches.Count>0)next.lastRematch=Math.Max(next.lastRematch,next.matches[0].utc);
+        next.epoch=Guid.NewGuid().ToString("N");
+        return Save(next);
+    }
+    internal MatchRecord TakeOpening(long now)
+    {
+        if(!Recording||!Rematch||Matches.Count==0||now-data.lastRematch<86400)return null;
+        var last=Matches[0];
+        if(last.utc<=data.lastRematch||last.utc>now||now-last.utc>30*86400)return null;
+        var next=Copy();next.lastRematch=now;
+        return Save(next)?last:null;
+    }
+    internal static bool IsGameQuery(string text)
+    {
+        if(text.StartsWith("记住")||text.StartsWith("请记住")||text.Contains("井字")||text.Contains("星星")||text.Contains("象棋")||text.Contains("围棋"))return false;
+        bool specific=text.Contains("五子棋");
+        bool previous=text.Contains("上次")||text.Contains("上局")||text.Contains("上一局")||text.Contains("上回")||text.Contains("最近");
+        bool result=text.Contains("谁赢")||text.Contains("谁输")||text.Contains("赢了")||text.Contains("输了")||
+            text.Contains("几手")||text.Contains("防守")||text.Contains("先下")||text.Contains("先手")||text.Contains("战绩");
+        if(specific)result|=text.Contains("结果")||text.Contains("难度")||text.Contains("赢")||text.Contains("输");
+        return specific&&(previous||text.StartsWith("查记忆")||text.Contains("战绩")||
+            result&&(text.Contains("昨天")||text.Contains("今天")||text.Contains("前天")||text.Contains("刚才")))||previous&&result;
+    }
+    internal string GameAnswer(string text,DateTime today)
+    {
+        string day=null;
+        if(text.Contains("昨天")||text.Contains("今天")||text.Contains("前天"))
+            day=today.AddDays(text.Contains("前天")?-2:text.Contains("昨天")?-1:0).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+        var game=data.matches.Find(x=>day==null||x.day==day);
+        if(game==null)return "小本本里没找到对应的五子棋终局。";
+        string block=game.blocks>0?$"我还挡了 {game.blocks} 次！":"我没有成功防守。";
+        return $"记下的最近一局五子棋（{game.day}，{game.Difficulty}），{(game.petFirst?"我":"你")}先下，{game.moves} 手，{game.Result}！"+block;
+    }
+    // Append complete turns, independent of the small settings snapshot.
+    string Archive=>path+".chat.jsonl";
+    bool archiveBlocked;
+    public string ArchiveWarning {get;private set;}
+    public bool Eligible(Turn t)=>path!=""&&!archiveBlocked&&History&&!t.local&&(t.epoch??"")== (data.epoch??"");
+    static bool ValidTurn(Turn t)=>t!=null&&Guid.TryParseExact(t.id,"N",out _)&&
+        Valid(t.question,1048576)&&Valid(t.answer,1048576)&&t.utc>0&&t.utc<=253402300799L;
+    void ReadArchive()
+    {
+        if(path==null)return;
+        try{
+            if(File.Exists(Archive+".tmp"))File.Delete(Archive+".tmp");
+            if(!File.Exists(Archive))return;
+            var ids=new HashSet<string>();
+            foreach(var line in File.ReadLines(Archive)){
+                if(string.IsNullOrWhiteSpace(line))continue;
+                var row=JsonUtility.FromJson<Turn>(line);
+                if(!ValidTurn(row)||!ids.Add(row.id))throw new InvalidDataException();
+                recent.Add(row);
+            }
+        }catch(Exception){archiveBlocked=true;ArchiveWarning="记录异常，已暂停写入并保留原件";}
+    }
+    bool ReplaceArchive(List<Turn> rows)
+    {
+        if(archiveBlocked||path==""){ArchiveWarning="存档异常，操作未完成";return false;}
+        try{
+            if(path!=null){
+                using(var output=new StreamWriter(Archive+".tmp",false)){
+                    foreach(var turn in rows)output.WriteLine(JsonUtility.ToJson(turn));
+                }
+                if(File.Exists(Archive))File.Replace(Archive+".tmp",Archive,null);
+                else File.Move(Archive+".tmp",Archive);
+            }
+            recent.Clear();recent.AddRange(rows);ArchiveWarning=null;return true;
+        }catch(Exception){ArchiveWarning="无法更新聊天记录";return false;}
     }
     public void Remove(int index=-1)
     {
-        for(int i=recent.Count-1;i>=0;i--)if(index<0||i==index){
-            if(recent[i].photo)UnityEngine.Object.Destroy(recent[i].photo);
-            recent.RemoveAt(i);
+        if(index>=recent.Count)return;
+        var rows=new List<Turn>();
+        var photos=new List<Texture2D>();
+        for(int i=0;i<recent.Count;i++){
+            var t=recent[i];
+            if(index<0||index==i){if(t.photo)photos.Add(t.photo);continue;}
+            // Later replies can quote the removed turn. Keep readable copies offline.
+            rows.Add(i<index?t:new Turn{id=t.id,utc=t.utc,question=t.question,answer=t.answer,photo=t.photo,local=true});
         }
-        // Later answers may paraphrase the deleted turn.
-        if(index>=0)for(int i=index;i<recent.Count;i++)recent[i].local=true;
+        if(ReplaceArchive(rows))foreach(var photo in photos)UnityEngine.Object.Destroy(photo);
     }
     public void Add(string q,string a,Texture2D photo=null,bool local=false)
     {
-        if(Secret(q)||Secret(a)){if(photo)UnityEngine.Object.Destroy(photo);return;}
-        recent.Add(new Turn{question=q,answer=a,photo=photo,local=local});
-        if(recent.Count>12){if(recent[0].photo)UnityEngine.Object.Destroy(recent[0].photo);recent.RemoveAt(0);}
+        var t=new Turn{id=Guid.NewGuid().ToString("N"),utc=PetLife.Now,epoch=data.epoch,question=q,answer=a,photo=photo,local=local};
+        if(!ValidTurn(t)){if(photo)UnityEngine.Object.Destroy(photo);return;}
+        recent.Add(t);
+        if(recent.Count>12){
+            var old=recent[recent.Count-13];
+            if(old.photo)UnityEngine.Object.Destroy(old.photo);
+            old.photo=null;
+        }
+        if(path==null)return;
+        try{
+            if(archiveBlocked||path=="")throw new IOException();
+            File.AppendAllText(Archive,JsonUtility.ToJson(t)+"\n");
+        }catch(Exception){archiveBlocked=true;ArchiveWarning="聊天记录未保存，请检查本机空间";}
+    }
+
+    [Serializable] public sealed class Backup
+    {
+        public string format;
+        public List<Turn> turns;
+        public List<string> notes;
+    }
+    public string Export(bool notebook)
+    {
+        var backup=new Backup{format="BigFatFish-1",turns=new List<Turn>(),notes=new List<string>()};
+        if(notebook){foreach(var n in notes)backup.notes.Add(n.text);}
+        else foreach(var t in recent)backup.turns.Add(new Turn{id=t.id,utc=t.utc,question=t.question,answer=t.answer,local=!Eligible(t)});
+        return JsonUtility.ToJson(backup,true);
+    }
+    public Backup Preview(string json)
+    {
+        var b=JsonUtility.FromJson<Backup>(json);
+        if(b==null||b.format!="BigFatFish-1"||b.notes==null||b.turns==null||b.notes.Count>0&&b.turns.Count>0)
+            throw new InvalidDataException();
+        var ids=new HashSet<string>();
+        foreach(var t in recent)ids.Add(t.id);
+        foreach(var t in b.turns)if(!ValidTurn(t))throw new InvalidDataException();
+        b.turns.RemoveAll(t=>!ids.Add(t.id));
+        var texts=new HashSet<string>();
+        foreach(var n in notes)texts.Add(n.text);
+        foreach(var n in b.notes)if(!Valid(n,96))throw new InvalidDataException();
+        b.notes.RemoveAll(n=>!texts.Add(n));
+        return b;
+    }
+    public bool Merge(Backup b,bool allowContext)
+    {
+        if(b.notes.Count>0){
+            if(notes.Count+b.notes.Count>Capacity){Warning="笔记空间不足";return false;}
+            var next=Copy();
+            foreach(var text in b.notes){
+                var item=Create(text,"导入笔记");item.local=true;next.entries.Add(item);
+            }
+            return Save(next);
+        }
+        var rows=new List<Turn>(recent);
+        foreach(var t in b.turns){t.local|=!allowContext;t.epoch=data.epoch;rows.Add(t);}
+        // Stable merge for turns with the same second.
+        return ReplaceArchive(new List<Turn>(System.Linq.Enumerable.OrderBy(rows,t=>t.utc)));
+    }
+    public string Digest(int end,string query,int budget)
+    {
+        if(end<0||!History)return "";
+        var best=new List<(int score,int index)>();
+        var pairs=new HashSet<string>();
+        for(int j=0;j+1<query.Length&&j<63;j++)pairs.Add(query.Substring(j,2));
+        for(int i=end;i>=0;i--){
+            var t=recent[i];
+            if(!Eligible(t))continue;
+            int score=0;
+            foreach(string pair in pairs)if(t.question.IndexOf(pair,StringComparison.OrdinalIgnoreCase)>=0)score++;
+            int at=best.FindIndex(x=>x.score<score);
+            if(at<0)at=best.Count;
+            if(at>=8)continue;
+            best.Insert(at,(score,i));if(best.Count>8)best.RemoveAt(8);
+        }
+        string Clip(string value,int max)=>value.Length<=max?value:value.Substring(0,char.IsHighSurrogate(value[max-1])?max-1:max)+"…";
+        best.Sort((a,b)=>a.index.CompareTo(b.index));
+        var result=new System.Text.StringBuilder();
+        foreach(var hit in best){
+            var t=recent[hit.index];
+            string row="问："+Clip(t.question,64)+" 答："+Clip(t.answer,96)+"\n";
+            if(result.Length+row.Length<=budget)result.Append(row);
+        }
+        return result.ToString();
     }
     public bool Edit(string note,int index=-1,bool local=false,bool pinned=false,string source="聊天保存")
     {
@@ -133,9 +343,8 @@ public sealed class ChatMemory
             else if(notes.Count>=Capacity){Warning="长期记忆已满";return false;}
             else next.entries.Insert(0,item);
         }
-        if(!Save(next))return false;
-        if(note==null||index>=0)Remove();
-        return true;
+        if(note==null||index>=0)next.epoch=Guid.NewGuid().ToString("N");
+        return Save(next);
     }
     static int Score(string query,string text)
     {

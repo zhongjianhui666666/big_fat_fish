@@ -27,10 +27,15 @@
 
 - 内部 `Speak(string line)` 返回合成秒数，跳过时为 0。`Caption(string line)` 按当前原字符串引用取可见部分。`FinishVoice(bool complete=true)` 默认执行 WhenSpoken，传 false 丢弃后续动作。VocalPose 给 Expression 提供口型。Sound(Chime) 与 EchoShell.Toggle / Stop 各走独立音源。
 - `PetLife.Load(string path,long now)` 使用 UTC 秒，Save(path) 返回 bool，外层 Save 更新 SaveError。`Feed(bool sweet)` 房间入口处理动作和保存。`PetLife.Feed(bool dessert)` 只结算数据并返回是否成功。
-- `ChatMemory.Add(q,a,photo,local)` 只改 recent，local 轮不发送。Remove(index) 清理缩略图，默认清空短期。Edit(note,index,local,pinned,source) 新增或按索引替换，note 为 null 时删除，默认索引 -1 清空。notes 现为只读 Note 列表。修改、删除和 Configure(persona,share,history,activity) 成功后清空短期。失败读 Warning。Select(query,deep,remote) 返回筛选文本。语音参数由 SaveVoice 写 PlayerPrefs。
+- `ChatMemory.Add(q,a,photo,local)` 追加到 recent 和本机 JSONL，local 轮不发送。Remove(index) 同步重写聊天文件并清理缩略图，无参数清空。Edit(note,index,local,pinned,source) 新增或按索引替换，note 为 null 时删除，默认索引 -1 清空。notes 现为只读 Note 列表。Configure(persona,share,history,activity) 保留原文。修改或删除笔记、删除棋局时更新 epoch，Eligible 排除旧轮。失败读 Warning。Select(query,deep,remote) 返回筛选文本。语音参数由 SaveVoice 写 PlayerPrefs。
 
 ## 旧描述校正与建议
 
 [演出专项](../Performance.md) 中“没有音频对口型”和“短文本”不覆盖当前全部路径。现有拟声走采样驱动，表情仍有非拟声回退。回答长度和解析取决于模式。旧 JSON 的过滤测试不能代表整条网络路径。
 
 **建议，尚无统一接口** 先约定胜负视角、终局唯一性和中途退出语义，再统一结算与演出映射。其次明确聊天动作、语音中止、面板关闭的完成顺序，以及用户提示与存档失败的通知方式。不要在业务分支自行假设事件总线。
+
+## 聊天和棋局存档
+
+- ChatMemory.Export(notebook) 分别导出笔记或聊天。Preview(json) 校验并去重，Merge(backup,allowContext) 合并。备份不包含棋局。Digest 按问题匹配更早的用户轮次，再取对应问答节选。
+- FishRoom.Save() 返回本次保存结果，检查模式仅在内存模拟成功。GomokuMatch.Tick 在 FinishGomoku 和保存成功后调用 ChatMemory.Record。TakeOpening 控制开场回忆，ForgetGame 删除记忆，不回写玩法数据。

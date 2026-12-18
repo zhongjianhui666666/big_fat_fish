@@ -93,7 +93,7 @@ public sealed partial class PetHud
             room.EnterChat(panel==Panel.Board);ResetGlassPage(panel);
             ChatNotice=null;chatScroll=0;confirmClear=false;scrolling=showAnswerStart=false;
         }
-        if(panel==Panel.Memory){longTab=true;confirmClear=false;detail=null;memoryMode=0;}
+        if(panel==Panel.Memory){historyPage=0;gameTab=false;longTab=true;confirmClear=false;detail=null;memoryMode=0;}
         if(Current==Panel.Echo)room.Echo.Stop();
         keyDraft="";invalidKey=false;ChatError=false;
         if(panel!=Panel.Chat&&panel!=Panel.Key){draft="";ForgetPhoto();}

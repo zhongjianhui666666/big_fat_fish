@@ -277,14 +277,40 @@ public class DesktopPreview : MonoBehaviour
             saved=ChatMemory.Load(temp);
             if(!Includes("蓝莓布丁")||!Includes("用短句回答")||saved.notes[0].id!=id)errors++;
             saved.Add("记住蓝莓布丁","蓝莓布丁");
-            if(!saved.Edit("喜欢草莓",0,true)||Includes("蓝莓布丁")||Includes("草莓")||saved.recent.Count!=0)errors++;
+            if(!saved.Edit("喜欢草莓",0,true)||Includes("蓝莓布丁")||Includes("草莓")||saved.recent.Count!=1)errors++;
             if(!saved.Edit(null,0)||ChatMemory.Load(temp).notes.Count!=0)errors++;
+            for(int i=0;i<50;i++)saved.Add(i==0?"深海花园":$"问题{i}",new string('鲸',200));
+            saved=ChatMemory.Load(temp);
+            if(saved.recent.Count!=51||Includes("蓝莓布丁")||!Includes("问题49")||
+                !PetDialogue.Payload("深海花园",room.Life,saved,false).Contains("问：深海花园"))errors++;
+            string exported=saved.Export(false);
+            var restored=ChatMemory.Load(null);
+            if(!restored.Merge(restored.Preview(exported),true)||restored.recent.Count!=51||
+                restored.Preview(exported).turns.Count!=0||!restored.Eligible(restored.recent[50])||restored.Eligible(restored.recent[0]))errors++;
+            saved.Remove(1);
+            if(ChatMemory.Load(temp).recent.Count!=50)errors++;
+            saved.Remove();
+            if(ChatMemory.Load(temp).recent.Count!=0)errors++;
+            saved.Edit("喜欢提琴");
+            if(!restored.Merge(restored.Preview(saved.Export(true)),false)||!restored.notes[0].local)errors++;
+            System.IO.File.Delete(temp+".chat.jsonl");
+            var match=new GomokuSnapshot{action=GomokuAction.End,outcome=GameOutcome.Loss,moves=31,petBlocks=2};
+            var fact=new PetEvent<GomokuSnapshot>(System.Guid.NewGuid(),32,GameActor.Visitor,GameActor.Pet,match);
+            if(!saved.Record(fact)||saved.Record(fact))errors++;
+            saved=ChatMemory.Load(temp);
+            if(ChatMemory.IsGameQuery("上次输入的内容是什么")||ChatMemory.IsGameQuery("上次玩了几次")||
+                !ChatMemory.IsGameQuery("上次谁赢了？")||!ChatMemory.IsGameQuery("昨天五子棋谁赢了？"))errors++;
+            string answer=saved.GameAnswer("上局谁赢了",System.DateTime.Today);
+            if(!answer.Contains("你赢")||!answer.Contains("2 次")||saved.TakeOpening(PetLife.Now)==null||
+                ChatMemory.Load(temp).TakeOpening(PetLife.Now)!=null)errors++;
+            if(!saved.ForgetGame(0)||ChatMemory.Load(temp).Matches.Count!=0)errors++;
             System.IO.File.Delete(temp);
             room.SendChat("记住：叫我小岚");
             room.SendChat("你应该叫我什么？");
             if(room.Memory.recent.Count<2||!room.Memory.recent[room.Memory.recent.Count-1].answer.Contains("小岚")||
                 PetDialogue.Payload("你好",room.Life,room.Memory,false).Contains("小岚"))errors++;
             room.Memory.Edit(null);
+            room.Memory.Remove();
             room.Memory.Configure(ChatMemory.DefaultPersona,true,true,true);
             room.Memory.Add("准备好了吗？","随时可以！");
             room.SendChat("记住：我喜欢蓝莓布丁");
@@ -402,9 +428,16 @@ public class DesktopPreview : MonoBehaviour
             Click(140,editorTop-215);
             Click(210,editorTop-365);
             if(room.Memory.notes.Count!=1||!room.Memory.notes[0].local)errors++;
+            Click(200,listTop-22);
+            yield return Snap("Backup","Idle",.25f);
+            Click(78,listTop-20);
+            room.Memory.Record(fact);
+            Click(321,listTop-60);
+            yield return Snap("Matches","Idle",.25f);
             room.Hud.Close();
+            int oldCount=room.Memory.recent.Count;
             for(int i=0;i<15;i++)room.Memory.Add("a","b");
-            if(room.Memory.recent.Count!=12)errors++;
+            if(room.Memory.recent.Count!=oldCount+15)errors++;
             room.Memory.Edit(null);
             if(room.Memory.notes.Count!=0||room.AtGlass)errors++;
             Debug.Log("Chat checks failed: "+errors);Application.Quit(errors);yield break;
@@ -592,6 +625,18 @@ public class DesktopPreview : MonoBehaviour
                 VerifyGame(room.Five.Session.Board.Count==2,"gomoku reply");
                 room.Five.Close();
                 VerifyGame(!room.Speaking,"stop on close");
+                VerifyGame(room.Memory.Matches.Count==0,"abort is not a result");
+                room.Five.Level=GomokuLevel.Easy;
+                room.Five.Start();
+                var session=room.Five.Session;
+                for(int i=0;i<3000&&!session.Board.Done;i++){
+                    if(session.Board.Next==Gomoku.Visitor){
+                        for(int cell=0;cell<Gomoku.Capacity;cell++)if(session.Play(cell))break;
+                    }
+                    room.Five.Tick(2f);
+                }
+                room.Five.Close();
+                VerifyGame(session.Board.Done&&room.Memory.Matches.Count==1&&room.Memory.Matches[0].moves==session.Board.Count,"terminal memory once");
                 room.Life.muted=true;
                 room.Hud.GomokuInput(start,TouchPhase.Began,-1);
                 VerifyGame(!room.Speaking&&!string.IsNullOrEmpty(room.Message)&&room.Caption(room.Message)==room.Message,"mute keeps caption");

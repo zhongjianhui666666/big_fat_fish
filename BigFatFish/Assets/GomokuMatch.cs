@@ -4,14 +4,14 @@ using System;
 public sealed class GomokuMatch
 {
     readonly FishRoom room;
-    readonly Action save;
+    readonly Func<bool> save;
     int seen;
     public GomokuSession Session {get;private set;}
     public GomokuLevel Level {get;set;}=GomokuLevel.Normal;
     public bool PetFirst {get;set;}
     public IPetEventSink<GomokuSnapshot> Observer {get;set;}
 
-    internal GomokuMatch(FishRoom room,Action save)
+    internal GomokuMatch(FishRoom room,Func<bool> save)
     {
         this.room=room;
         this.save=save;
@@ -21,7 +21,13 @@ public sealed class GomokuMatch
         Close();
         Session=new GomokuSession(PetFirst,Level,Observer);
         seen=Session.Version;
-        React(Show.Hello,PetFirst?"我先占个好位置！":"你先下，我可不会放水哦。");
+        var last=room.Memory.TakeOpening(PetLife.Now);
+        if(last==null)React(Show.Hello,PetFirst?"我先占个好位置！":"你先下，我可不会放水哦。");
+        else if(last.outcome==GameOutcome.Loss)
+            React(Show.Huffy,last.blocks>0?$"我挡了{last.blocks}次还输啦！这次看我的。":"上回你赢啦，这回我要扳回来！");
+        else if(last.outcome==GameOutcome.Win)
+            React(Show.Proud,last.moves<=20?"上回我赢得可快了。接招！":"上回我赢啦，今天也不放水！");
+        else React(Show.Think,"上回打平了，这回能分出胜负吗？");
     }
     internal void Close()
     {
@@ -47,7 +53,7 @@ public sealed class GomokuMatch
         if(state.action==GomokuAction.End){
             if(state.outcome==GameOutcome.Aborted)return;
             room.Life.FinishGomoku(state);
-            save();
+            if(save())room.Memory.Record(e);
             React(state.outcome==GameOutcome.Win?Show.Proud:state.outcome==GameOutcome.Loss?Show.Shock:Show.Even,null);
         }else if(state.action==GomokuAction.Undo)React(Show.Think,"好啦，再想一次。");
         else if(state.action==GomokuAction.Place||state.action==GomokuAction.Threat||state.action==GomokuAction.Block){

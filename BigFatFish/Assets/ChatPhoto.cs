@@ -32,6 +32,23 @@ public sealed partial class PetHud
     [DllImport("comdlg32.dll",CharSet=CharSet.Unicode)]
     static extern bool GetOpenFileNameW(ref Dialog d);
     [DllImport("user32.dll")]static extern IntPtr GetActiveWindow();
+    [DllImport("comdlg32.dll",CharSet=CharSet.Unicode)]
+    static extern bool GetSaveFileNameW(ref Dialog d);
+    static string PickBackup(bool save)
+    {
+        var d=new Dialog{size=Marshal.SizeOf(typeof(Dialog)),owner=GetActiveWindow(),title=save?"导出记忆":"导入记忆",
+            filter="大肥鱼备份 (*.json)\0*.json\0\0",file=Marshal.AllocHGlobal(65536),maxFile=32768,
+            def=Marshal.StringToHGlobalUni("json"),flags=save?0x8080e:0x8180c};
+        try{
+            Marshal.WriteInt16(d.file,0);
+            if(!(save?GetSaveFileNameW(ref d):GetOpenFileNameW(ref d)))return null;
+            string path=Path.GetFullPath(Marshal.PtrToStringUni(d.file));
+            if(!path.EndsWith(".json",StringComparison.OrdinalIgnoreCase)||
+                path.StartsWith(Path.GetFullPath(Application.persistentDataPath)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                throw new IOException();
+            return path;
+        }finally{Marshal.FreeHGlobal(d.file);Marshal.FreeHGlobal(d.def);}
+    }
     static byte[] PickFile()
     {
         var d=new Dialog{size=Marshal.SizeOf(typeof(Dialog)),owner=GetActiveWindow(),title="选择聊天图片",
@@ -43,6 +60,63 @@ public sealed partial class PetHud
             if(new FileInfo(path).Length>16*1024*1024)throw new IOException();
             return File.ReadAllBytes(path);
         }finally{Marshal.FreeHGlobal(d.file);}
+    }
+#endif
+    string transferStatus;
+    ChatMemory.Backup pendingBackup;
+    bool includeImported,busyBackup;
+    const int BackupLimit=64*1024*1024;
+    void ReadBackup(string json)
+    {
+        pendingBackup=room.Memory.Preview(json);includeImported=false;
+        if(pendingBackup.turns.Count+pendingBackup.notes.Count==0){pendingBackup=null;transferStatus="全部已存在或备份为空";}
+    }
+    void TransferBackup(bool save,bool notebook=false)
+    {
+        if(busyBackup)return;
+        transferStatus=null;
+        try{
+            string json=save?room.Memory.Export(notebook):null;
+            if(save&&System.Text.Encoding.UTF8.GetByteCount(json)>BackupLimit){transferStatus="备份超过 64 MB，无法导出";return;}
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            string path=PickBackup(save);
+            if(path==null)return;
+            if(save){
+                File.WriteAllText(path,json);
+                transferStatus="导出成功，请妥善保存明文文件";
+            }else{
+                if(new FileInfo(path).Length>BackupLimit)throw new IOException();
+                ReadBackup(File.ReadAllText(path));
+            }
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            room.StartCoroutine(MobileBackup(json));
+#else
+            transferStatus="当前平台不支持文件选择";
+#endif
+        }catch(Exception){transferStatus="操作失败，请检查文件格式、大小和路径";}
+    }
+#if UNITY_ANDROID && !UNITY_EDITOR
+    System.Collections.IEnumerator MobileBackup(string json)
+    {
+        busyBackup=true;
+        try{
+            using(var picker=new AndroidJavaClass("com.bigfatfish.pet.PhotoPicker"))
+            using(var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using(var main=player.GetStatic<AndroidJavaObject>("currentActivity")){
+                if(json==null)picker.CallStatic("document",main);
+                else picker.CallStatic("exportJson",main,json);
+                while(picker.CallStatic<int>("status")==1)yield return new WaitForSecondsRealtime(.2f);
+                int status=picker.CallStatic<int>("status");
+                if(status==0)yield break;
+                if(status!=2){transferStatus="文件读写失败";yield break;}
+                var bytes=picker.CallStatic<sbyte[]>("take");
+                if(json!=null){transferStatus="导出成功，请妥善保存明文文件";yield break;}
+                try{
+                    byte[] data=new byte[bytes.Length];Buffer.BlockCopy(bytes,0,data,0,bytes.Length);
+                    if(Current==Panel.Memory&&memoryMode==3)ReadBackup(System.Text.Encoding.UTF8.GetString(data));
+                }catch(Exception){transferStatus="无法读取备份";}
+            }
+        }finally{busyBackup=false;}
     }
 #endif
     void ChoosePhoto(){

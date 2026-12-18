@@ -4,7 +4,7 @@
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
 - **在做**　无。本轮已协调 PetHud、FishRoom、GlassChat、ChatFrost、ChatRim、PetInteraction 及 DesktopPreview 游戏测试。后续公共改动仍须按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
-- **未实现**　其他活动共用事件适配、模型自动旁白、跨局结构化经历库、进程退出后恢复棋局。
+- **未实现**　其他活动共用事件适配、模型自动旁白、其他游戏的结构化经历、进程退出后恢复棋局。
 - **依赖与协作**　核心、数据、演出、界面。保留 [Noughts](../../BigFatFish/Assets/Noughts.cs) 的 BeginRound、PlaceMark 以及 StartStarGame 和聊天 [play] 语义，参见[调用契约](../INTERFACES.md)。
 - **已知问题**　井字棋须联合 Done 判断 Result。三种游戏结算策略仍独立。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
 - **下一步建议**　主窗口与 AI 窗口确认事件消费和长期记忆边界，再将适配推广至其他活动。
@@ -28,7 +28,7 @@
 - [GomokuView](../../BigFatFish/Assets/GomokuView.cs) 是 PetHud 专属绘制与输入分部。FishRoom.OpenGomoku 创建对局适配器，Update 在对应玻璃页推进 Five.Tick 或 BoardTick，再由 GlassPose 推进演出。应用暂停后需手动继续。返回、重开或更改设置会放弃未完局，不计胜负。
 - [GomokuSession](../../BigFatFish/Assets/GomokuSession.cs) 独立控制回合。通过 Play、Tick、Undo、Pause、Abort 操作，调用方只读 Board。悔棋撤销玩家最后一手和已有应手，保留宠物开局。思考中悔棋丢弃旧搜索。
 - 可在开始前设置 FishRoom.Five.Observer（IPetEventSink<GomokuSnapshot>）。Report 同步接收已确认的 PetEvent，消费方只做轻量处理，禁止重入。sessionId 和 sequence 标识局与顺序，utcSeconds 为发生时间。Latest 是最近事件，Current 提供当前计时。End 包含末手、手数、先手、难度、用时、防守数和宠物视角结果。Aborted 单独区分。观察端异常在 ReportError 留存并停止本局后续投递。
-- [GomokuMatch](../../BigFatFish/Assets/GomokuMatch.cs) 按事件复用 Perform。正常终局一次调用 PetLife.FinishGomoku 和 Save。按棋类每局消耗 4 精力，更新 games、wins、心情和手账，保留井字棋 streak 与原有解锁条件。未新增存档字段。当天活动沿用 Today，未写入 ChatMemory 或发起联网。
+- [GomokuMatch](../../BigFatFish/Assets/GomokuMatch.cs) 按事件复用 Perform。正常终局一次调用 PetLife.FinishGomoku 和 Save。按棋类每局消耗 4 精力，更新 games、wins、心情和手账，保留井字棋 streak 与原有解锁条件。未新增存档字段。后续已接入 ChatMemory。终局记忆最多 128 局，开场只取最近 30 天内未提过的新局，间隔至少 24 小时。Today 排除五子棋手账文本。未发起联网。
 
 ## 五子棋首版验证（5c93390）
 

@@ -176,13 +176,15 @@ public partial class FishRoom : MonoBehaviour
         SetShadow(state=="Jump"?1:0);
     }
 #endif
-    void Save()
+    bool Save()
     {
-        if(Life==null||Checking||DeskOpen)return;
+        if(Life==null||DeskOpen)return false;
+        if(Checking)return true; // Setup supplies an isolated in-memory store.
         Life.Advance(PetLife.Now);
         Life.activity=Activity;
         SaveError=!Life.Save(path);
         nextSave=Time.time+30;
+        return !SaveError;
     }
     void OnApplicationPause(bool value)
     {
