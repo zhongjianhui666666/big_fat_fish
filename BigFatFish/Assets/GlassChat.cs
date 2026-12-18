@@ -2,7 +2,8 @@ using UnityEngine;
 
 public sealed partial class PetHud
 {
-    internal bool Deep;
+    bool deepMode;
+    internal bool Deep {get=>deepMode&&!OnBoard;set=>deepMode=value;}
     internal string ChatNotice;
     string question;
     bool longTab,confirmClear,scrolling;
@@ -79,10 +80,11 @@ public sealed partial class PetHud
     {
         float y=Rim;
         var e=Event.current;
-        if(!closing&&!grabbing&&e.type==EventType.ScrollWheel){
+        bool chatInput=Current==Panel.Chat&&pageOffset==0&&!sideways&&!closing;
+        if(chatInput&&!grabbing&&e.type==EventType.ScrollWheel){
             chatScroll=Mathf.Clamp(chatScroll-e.delta.y*11,0,limit);e.Use();
         }
-        if(!closing&&e.type==EventType.KeyDown&&e.keyCode==KeyCode.Return&&!e.shift&&!room.Waiting&&
+        if(chatInput&&e.type==EventType.KeyDown&&e.keyCode==KeyCode.Return&&!e.shift&&!room.Waiting&&
             GUI.GetNameOfFocusedControl()=="composer"&&string.IsNullOrEmpty(Input.compositionString)){
             e.Use();Submit();return;
         }
@@ -99,41 +101,13 @@ public sealed partial class PetHud
                 Box(17,y,386,height,"E6F4FF99",18);
                 if(height>20)Box(192,y+5,36,3,"455F9277",1.5f);
             }
-            if(height>36){
-                Box(35,y+35,350,.7f,"748BB644");
-                Dot(39,y+18,7,room.Connected?Teal:"EEA35C");
-                Text("大肥鱼",48,y+1,62,34,14,Ink,true);
-                Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):room.Connected?"DeepSeek Flash":"未连接",112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
-                if(room.Speaking||room.Memory.recent.Count>0)Text(room.Speaking?"显示全文":"复制回复",272,y,83,36,11,"365DA6",true);
-                Text("×",358,y,44,34,20,Ink,true);
-            }
-            if(height>41)Transcript(y+40,Dock-147-Rest,Mathf.Min(height-40,Dock-147-Rest));
+            if(height>1)DrawGlassPages(y,height);
             if(inHeader&&travel==1)Portrait(40,y+18,26,1);
             FlyingFace();
-            if(y-Rest<108){
-                float oldOy=oy;oy+=(y-Rest)*unit;
-                Box(30,Dock-102,197,30,"D0DFF6",14);
-                Box(Deep?129:32,Dock-100,96,26,"FFFFFF",13);
-                Text("闲聊模式",32,Dock-101,96,28,12,Deep?Muted:"315ABB",!Deep);
-                Text("认真模式",129,Dock-101,96,28,12,Deep?"315ABB":Muted,Deep);
-                Text(room.UsingTrial?"共享测试额度  ·  设置 ›":room.Connected?"已填入  ·  密钥设置 ›":"配置 API Key  ›",233,Dock-102,154,30,12,"365DA6",true,TextAnchor.MiddleRight);
-                Box(30,Dock-67,296,40,"FFFFFFF5",15);
-                if(Photo){
-                    GUI.DrawTexture(R(34,Dock-64,34,34),Photo,ScaleMode.ScaleToFit);
-                    if(!room.Waiting){Dot(66,Dock-60,14,"BA5060");Text("×",58,Dock-69,16,17,13,"FFFFFF",true);}
-                }else if(!room.Waiting){
-                    Box(37,Dock-57,24,20,"4B72CA",5);Box(39,Dock-55,20,16,"EAF4FF",3);
-                    Dot(45,Dock-51,4,"E5AB52");Dot(53,Dock-45,8,"79A6DA");Box(41,Dock-45,16,5,"79A6DA",2);
-                }
-                Box(332,Dock-67,59,40,room.Waiting?"BF6478":"4168C5",15);
-                Text(room.Waiting?"停止":"发送",332,Dock-67,59,40,14,"FFFFFF",true);
-                Text(ChatNotice??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"输入「记住：我喜欢蓝色」可在本机保存"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
-                oy=oldOy;
-            }
         }
-        if(!closing&&Slide>.98f&&!room.Waiting){
+        if(chatInput&&Slide>.98f&&!room.Waiting){
             if(composer==null){
-                composer=new GUIStyle(GUI.skin.textField){font=font,padding=new RectOffset(),wordWrap=false,alignment=TextAnchor.MiddleLeft,richText=false};
+                composer=new GUIStyle{font=font,clipping=TextClipping.Clip,wordWrap=false,alignment=TextAnchor.MiddleLeft,richText=false};
                 foreach(var state in new[]{composer.normal,composer.active,composer.focused,composer.hover}){
                     state.background=null;state.textColor=C(Ink);
                 }
@@ -145,6 +119,38 @@ public sealed partial class PetHud
                 Text(Photo?"想问问这张图？":Deep?"想一起研究什么？":"跟大肥鱼说点什么…",75,Dock-65,244,36,13,Muted,false,TextAnchor.MiddleLeft);
         }
         if(e.type==EventType.Repaint)Navigation();
+    }
+    void DrawChatPage(float y,float height)
+    {
+        if(height>36){
+            Box(35,y+35,350,.7f,"748BB644");
+            Dot(39,y+18,7,room.Connected?Teal:"EEA35C");
+            Text("大肥鱼",48,y+1,62,34,14,Ink,true);
+            Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):room.Connected?"DeepSeek Flash":"未连接",112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
+            if(room.Speaking||room.Memory.recent.Count>0)Text(room.Speaking?"显示全文":"复制回复",272,y,83,36,11,"365DA6",true);
+            Text("×",358,y,44,34,20,Ink,true);
+        }
+        if(height>41)Transcript(y+40,Dock-147-Rest,Mathf.Min(height-40,Dock-147-Rest));
+        if(y-Rest<108){
+            float oldOy=oy;oy+=(y-Rest)*unit;
+            Box(30,Dock-102,197,30,"D0DFF6",14);
+            Box(Deep?129:32,Dock-100,96,26,"FFFFFF",13);
+            Text("闲聊模式",32,Dock-101,96,28,12,Deep?Muted:"315ABB",!Deep);
+            Text("认真模式",129,Dock-101,96,28,12,Deep?"315ABB":Muted,Deep);
+            Text(room.UsingTrial?"共享测试额度  ·  设置 ›":room.Connected?"已填入  ·  密钥设置 ›":"配置 API Key  ›",233,Dock-102,154,30,12,"365DA6",true,TextAnchor.MiddleRight);
+            Box(30,Dock-67,296,40,"FFFFFFF5",15);
+            if(Photo){
+                GUI.DrawTexture(R(34,Dock-64,34,34),Photo,ScaleMode.ScaleToFit);
+                if(!room.Waiting){Dot(66,Dock-60,14,"BA5060");Text("×",58,Dock-69,16,17,13,"FFFFFF",true);}
+            }else if(!room.Waiting){
+                Box(37,Dock-57,24,20,"4B72CA",5);Box(39,Dock-55,20,16,"EAF4FF",3);
+                Dot(45,Dock-51,4,"E5AB52");Dot(53,Dock-45,8,"79A6DA");Box(41,Dock-45,16,5,"79A6DA",2);
+            }
+            Box(332,Dock-67,59,40,room.Waiting?"BF6478":"4168C5",15);
+            Text(room.Waiting?"停止":"发送",332,Dock-67,59,40,14,"FFFFFF",true);
+            Text(ChatNotice??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"输入「记住：我喜欢蓝色」可在本机保存"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
+            oy=oldOy;
+        }
     }
     void Transcript(float top,float height,float clip)
     {

@@ -497,6 +497,87 @@ public class DesktopPreview : MonoBehaviour
             room.Pointer(new Vector2(safe.center.x+(x-210)*u,safe.yMin+bottom*u),true);
             if(room.Hud.Current!=expected){Debug.LogError($"Menu {room.Hud.Current} expected {expected}");errors++;}
         }
+        IEnumerator PickGame(int index,PetHud.Panel expected)
+        {
+            float deadline=Time.unscaledTime+6;
+            while(!room.Hud.GlassReady&&Time.unscaledTime<deadline)yield return null;
+            var point=room.Hud.GameCardCenter(index);
+            room.Pointer(point,true);
+            room.Release(point);
+            while(room.Hud.Current==PetHud.Panel.Games&&Time.unscaledTime<deadline)yield return null;
+            if(room.Hud.Current!=expected){Debug.LogError($"Game card {index} opened {room.Hud.Current}");errors++;}
+        }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-gameCheck")>=0){
+            Application.runInBackground=true;
+            void VerifyGame(bool pass,string step){
+                if(!pass){errors++;Debug.LogError("Game check failed: "+step+" ("+room.Hud.Current+")");}
+                else Debug.Log("Game pass: "+step);
+            }
+            Button(210,45,PetHud.Panel.Games);
+            yield return new WaitForSeconds(1.4f);
+            // A hidden batch player may skip camera rendering entirely.
+            if(!room.Glass&&room.View.targetTexture)room.View.Render();
+            var glass=room.Glass;
+            var portrait=room.FaceIcon;
+            int turns=room.Memory.recent.Count;
+            void Swipe(bool left,bool cancel=false){
+                var from=room.Hud.GameCardCenter(left?1:0);
+                var to=room.Hud.GameCardCenter(left?0:1);
+                room.Pointer(from,true);room.Pointer(to,false);room.Release(to,cancel);
+            }
+            bool SamePanel(PetHud.Panel tab)=>room.Hud.Current==tab&&room.AtGlass&&room.Glass==glass&&
+                room.FaceIcon==portrait&&room.Memory.recent.Count==turns;
+            VerifyGame(glass,"frost created");
+            VerifyGame(portrait&&SamePanel(PetHud.Panel.Games),"portrait created");
+            Swipe(false,true);
+            yield return new WaitForSeconds(.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Games),"cancel swipe");
+            Swipe(false);
+            yield return new WaitForSeconds(.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Chat),"swipe right to chat");
+            Swipe(true);
+            yield return new WaitForSeconds(.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Games),"swipe left to cards");
+            Button(133,45,PetHud.Panel.Chat);
+            yield return new WaitForSeconds(.65f);
+            Button(210,45,PetHud.Panel.Games);
+            yield return new WaitForSeconds(.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Games),"dock keeps glass");
+            yield return PickGame(0,PetHud.Panel.Gomoku);
+            if(room.Five!=null&&room.Hud.Current==PetHud.Panel.Gomoku){
+                var safe=Screen.safeArea;
+                VerifyGame(SamePanel(PetHud.Panel.Gomoku),"board keeps glass");
+                float scale=Mathf.Min(safe.width/420,safe.height/475);
+                float head=Mathf.Clamp(safe.height/scale*.255f,119,199);
+                var start=new Vector2(safe.center.x,safe.yMin+118*scale);
+                var center=safe.center+Vector2.up*((97-head)*.5f*scale);
+                room.Hud.GomokuInput(start,TouchPhase.Began,-1);
+                VerifyGame(room.IsReading(room.Message)&&room.Caption(room.Message)!=room.Message,"speech and captions");
+                room.Hud.GomokuInput(center,TouchPhase.Began,-1);
+                room.Hud.GomokuInput(center,TouchPhase.Canceled,-1);
+                VerifyGame(room.Five.Session.Board.Count==0,"cancel preview");
+                room.Hud.GomokuInput(center,TouchPhase.Began,-1);
+                room.Hud.GomokuInput(center,TouchPhase.Ended,-1);
+                VerifyGame(room.Five.Session.Board[112]==-1,"gomoku center");
+                yield return new WaitForSeconds(1.4f);
+                VerifyGame(room.Five.Session.Board.Count==2,"gomoku reply");
+                room.Five.Close();
+                VerifyGame(!room.Speaking,"stop on close");
+                room.Life.muted=true;
+                room.Hud.GomokuInput(start,TouchPhase.Began,-1);
+                VerifyGame(!room.Speaking&&!string.IsNullOrEmpty(room.Message)&&room.Caption(room.Message)==room.Message,"mute keeps caption");
+                room.Life.muted=false;
+                room.Hud.Back();
+                VerifyGame(SamePanel(PetHud.Panel.Games),"return to cards");
+                yield return PickGame(1,PetHud.Panel.Board);
+                VerifyGame(SamePanel(PetHud.Panel.Board),"noughts keeps glass");
+                room.Pointer(center,true);room.Release(center);
+                yield return new WaitForSeconds(1.4f);
+                VerifyGame(room.Board!=null&&room.Board.cells[4]==-1&&System.Array.IndexOf(room.Board.cells,1)>=0,"noughts reply");
+            }else errors++;
+            Debug.Log("Game checks failed: "+errors);
+            Application.Quit(errors==0?0:1);yield break;
+        }
         if(acting){
             var face=System.Array.Find(room.GetComponentsInChildren<SkinnedMeshRenderer>(),r=>r.sharedMesh.blendShapeCount>5);
             float Weight(string key)=>face.GetBlendShapeWeight(face.sharedMesh.GetBlendShapeIndex(key));
@@ -590,7 +671,7 @@ public class DesktopPreview : MonoBehaviour
             Poke();yield return Snap("Alibi","Idle",.8f);
             Check(!room.Life.caught&&room.Performance==Show.Alibi,"explain");
             Button(210,45,PetHud.Panel.Games);
-            Button(210,140,PetHud.Panel.Board);
+            yield return PickGame(1,PetHud.Panel.Board);
             foreach(int i in new[]{0,4,1,6,2})room.PlaceMark(i);
             yield return Snap("Defeat","Idle",1.47f);
             Check(room.Board.Result==-1&&room.Life.streak==-1,"loss");
@@ -607,7 +688,7 @@ public class DesktopPreview : MonoBehaviour
             Button(233,139,PetHud.Panel.Echo);
             yield return Snap("Echo","Idle",.25f);
             Button(210,45,PetHud.Panel.Games);
-            Button(210,140,PetHud.Panel.Board);
+            yield return PickGame(1,PetHud.Panel.Board);
             room.PlaceMark(0);
             yield return Snap("Thinking","Idle",1.28f);
             Check(!room.Board.Thinking,"autonomous move");
@@ -670,7 +751,7 @@ public class DesktopPreview : MonoBehaviour
         room.Hud.Back();
         if(room.Hud.Current!=PetHud.Panel.Settings)errors++;
         Button(210,45,PetHud.Panel.Games);
-        Button(210,206,PetHud.Panel.Closed);
+        yield return PickGame(2,PetHud.Panel.Closed);
         yield return Snap("GameFromDock","Game",1.7f);
         if(!room.PlayingTogether)errors++;
         Debug.Log("Pet checks failed: "+errors);

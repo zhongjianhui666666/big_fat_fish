@@ -191,12 +191,17 @@ public partial class FishRoom : MonoBehaviour
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
-        if(value){Echo?.Stop();Release(Vector2.zero,true);Save();}
+        if(value){hud?.PauseGomoku();Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
-    void Say(string s,float seconds=2.6f){
-        if(AtGlass)return;
+    internal void EndGameLine()
+    {
+        if(Message!=null&&IsReading(Message))FinishVoice(false);
+        MessageEnd=0;
+    }
+    internal void Say(string s,float seconds=2.6f){
+        if(AtGlass&&hud.Current==PetHud.Panel.Chat)return;
         sayTime=Time.time;Message=s;
         MessageEnd=Time.time+Mathf.Max(seconds,Speak(s)+.95f);
     }
@@ -289,6 +294,21 @@ public partial class FishRoom : MonoBehaviour
         Lighting();
         Say(Life.night?"开盏小灯，看星星吧。":"早安，小鱼！",2);
         Save();
+    }
+    public GomokuMatch Five {get;private set;}
+    internal void LeaveBoard()
+    {
+        EndGameLine();
+        ResetStage();
+    }
+    internal bool OpenGomoku()
+    {
+        if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"||Life.caught||InStudio||PlayingTogether){
+            Say("先等等我呀。");return false;
+        }
+        Life.lastTouch=Life.clock;
+        Five=new GomokuMatch(this,Save);
+        return true;
     }
     public void StartStarGame()
     {
@@ -387,7 +407,10 @@ public partial class FishRoom : MonoBehaviour
         VoiceTick();
         if(DeskOpen){DeskUpdate();return;}
         RestoreAccents();
-        if(Input.GetKeyDown(KeyCode.F2)){OpenDesk();return;}
+        if(Input.GetKeyDown(KeyCode.F2)){
+            if(hud.Current==PetHud.Panel.Gomoku)hud.Back();
+            OpenDesk();return;
+        }
         RemoveOffset();
         FitScreen();
         Life.Advance(PetLife.Now);
@@ -401,20 +424,29 @@ public partial class FishRoom : MonoBehaviour
             Play(Input.GetKeyDown(KeyCode.J)?"Jump":"Stomp",Input.GetKeyDown(KeyCode.J)?2:5);
         }
         if(Input.GetKeyDown(KeyCode.Escape)){if(hud.IsOpen)hud.Back();else Application.Quit();}
+        if(hud.Current==PetHud.Panel.Gomoku&&Activity!="Idle")hud.Back();
         if(Input.touchCount>0)
         {
             var t=Input.GetTouch(0);
-            if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)Release(t.position,t.phase==TouchPhase.Canceled);
+            if(hud.Current==PetHud.Panel.Gomoku)hud.GomokuInput(t.position,t.phase,t.fingerId);
+            else if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)Release(t.position,t.phase==TouchPhase.Canceled);
             else Pointer(t.position,t.phase==TouchPhase.Began);
+        }
+        else if(hud.Current==PetHud.Panel.Gomoku){
+            if(Input.GetMouseButtonUp(0))hud.GomokuInput(Input.mousePosition,TouchPhase.Ended,-1);
+            else if(Input.GetMouseButton(0))hud.GomokuInput(Input.mousePosition,Input.GetMouseButtonDown(0)?TouchPhase.Began:TouchPhase.Moved,-1);
         }
         else if(Input.GetMouseButtonUp(0))Release(Input.mousePosition);
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
         if(DeskOpen)return;
-        if(AtGlass){GlassPose();return;}
+        if(AtGlass){
+            if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
+            else if(hud.Current==PetHud.Panel.Board)BoardTick();
+            GlassPose();return;
+        }
         // Let one-shot animations finish, but never lose a timed round while browsing.
         Echo.Tick();
         if(reference||(PlayingTogether&&hud.IsOpen))return;
-        BoardTick();
         StageTick();
         elapsed+=Time.deltaTime;
         float p=Progress;

@@ -24,6 +24,17 @@ public sealed class PetLife
         Feel(result>0?"得意":result<0?"生闷气":"好奇",70);
         Unlock();
     }
+    public void FinishGomoku(GomokuSnapshot summary)
+    {
+        var result=summary.outcome;
+        if(result==GameOutcome.None||result==GameOutcome.Aborted)return;
+        games++;
+        energy=Mathf.Max(0,energy-4);
+        if(result==GameOutcome.Win)wins++;
+        string line=result==GameOutcome.Win?"赢了":result==GameOutcome.Loss?"输了":"打平了";
+        Note($"五子棋下了{summary.moves}手，{line}"+(summary.petBlocks>0?$"，成功防守{summary.petBlocks}次":""));
+        Feel(result==GameOutcome.Win?"得意":result==GameOutcome.Loss?"生闷气":"好奇",70);
+    }
     public void Unlock()
     {
         if(echoUnlocked)return;

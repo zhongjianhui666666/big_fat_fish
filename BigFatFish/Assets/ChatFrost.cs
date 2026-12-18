@@ -35,7 +35,7 @@ public partial class FishRoom
 {
     ChatFrost frost;
     internal Texture Glass=>frost?frost.Glass:null;
-    internal bool AtGlass=>hud!=null&&hud.Current==PetHud.Panel.Chat;
+    internal bool AtGlass=>hud!=null&&hud.OnGlass;
     bool chatNap;
     Vector3 launch,launchScale;
     Quaternion launchRotation;
@@ -58,12 +58,13 @@ public partial class FishRoom
         Memory.Add("（轻轻戳了戳大肥鱼）",line);
         hud.AfterTap();Speak(line);
     }
-    internal void EnterChat()
+    internal void EnterChat(bool keepBoard=false)
     {
-        FinishVoice(false);
+        if(!keepBoard)FinishVoice(false);
         launch=actor.transform.position;launchScale=actor.transform.localScale;launchRotation=actor.transform.rotation;
         chatNap=Activity=="Sleep"||Activity=="Climb";
-        Play("Idle",0);zoom=0;MessageEnd=0;
+        if(!keepBoard){Play("Idle",0);MessageEnd=0;}
+        zoom=0;
         hud.ResetRise();StartPortrait();
         if(!frost)frost=View.gameObject.AddComponent<ChatFrost>();
         frost.enabled=true;

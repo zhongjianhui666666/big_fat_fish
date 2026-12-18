@@ -48,8 +48,10 @@ public partial class FishRoom
         if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"||Life.caught||InStudio){
             Say("先等等我呀。");return false;
         }
-        Play("Idle",0);
-        actor.transform.position=Home;
+        if(!AtGlass){
+            Play("Idle",0);
+            actor.transform.position=Home;
+        }else EndGameLine();
         Life.lastTouch=Life.clock;
         Board=new Noughts();
         bool protest=Life.streak<=-2&&Life.clock-Life.lastGrumble>75;
