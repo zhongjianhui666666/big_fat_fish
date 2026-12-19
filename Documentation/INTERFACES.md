@@ -43,3 +43,7 @@
 ## 多对话与 AI 记忆
 
 ChatMemory.OpenTopic(id) 切换，传 null 新建。DeleteTopic(id) 移除对话并清空共享摘要。recent 仅代表当前对话。PetDialogue.RecapRequest 选择可用轮次，ReadRecap 验证响应。ApplyAI 按发起时的对话 ID 和 Revision 写回标题、本对话摘要和共享长期记忆。FishRoom.RecapNow 在后台运行，独立于聊天请求。
+
+## 2026-12-19 毛玻璃导航与分日日记
+
+[FishDiary](../BigFatFish/Assets/FishDiary.cs) 扩展 PetLife.RememberDay、ChatMemory.Pages / Written / WriteLeaf、PetDialogue.DiaryRequest、FishRoom.WriteDiary 和 PetHud 翻页。每次请求固定目标日期，以 Revision 拒绝过期回写。日记不调用 AcceptChat。

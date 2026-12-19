@@ -496,6 +496,7 @@ public partial class FishRoom : MonoBehaviour
                 if(p>=1)
                 {
                     bool won=solo?Random.value<.5f:stars==3;
+                    Life.RememberDay(solo?"自己玩了一会儿电脑":"和你一起捉星星");
                     Life.Finish("Game",won);
                     if(!solo&&won)Life.Unlock();
                     Say(won?"赢了！这才是我的实力！":"再来一局！刚才手滑了。",2);

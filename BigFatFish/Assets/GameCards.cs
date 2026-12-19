@@ -4,7 +4,7 @@ public sealed partial class PetHud
 {
     internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku;
     internal bool OnGlass=>GlassTab(Current);
-    static bool GlassTab(Panel panel)=>panel==Panel.Chat||panel==Panel.Games||panel==Panel.Gomoku||panel==Panel.Board;
+    static bool GlassTab(Panel panel)=>panel==Panel.Feed||panel==Panel.Chat||panel==Panel.Games||panel==Panel.Diary||panel==Panel.Settings||panel==Panel.Gomoku||panel==Panel.Board;
     float pageOffset,pageVelocity,drawer;
     bool drawerOpen;
     int topicPage;
@@ -76,11 +76,17 @@ public sealed partial class PetHud
     Vector2 pressPoint;
     int selectedCard=-1;
     internal bool GlassReady=>!closing&&rise==1&&pageOffset==PageGoal;
-    float PageGoal=>Current==Panel.Chat?0:1;
+    static int Slot(Panel tab)=>tab==Panel.Board||tab==Panel.Gomoku?1:(int)tab-(int)Panel.Chat;
+    float PageGoal=>Slot(Current);
+    bool drawerGesture,bookGesture;
+    void EnterPage(Panel tab){
+        if(tab==Panel.Diary)OpenDiary();
+        if(tab==Panel.Chat)historyPage=0;
+    }
     void ResetGlassPage(Panel tab)
     {
         CloseTopics();CancelGlassGesture();
-        pageOffset=tab==Panel.Chat?0:1;
+        pageOffset=Slot(tab);EnterPage(tab);
         pageVelocity=0;
     }
     void SwitchGlass(Panel tab)
@@ -93,12 +99,13 @@ public sealed partial class PetHud
             pageOffset=1;
             pageVelocity=0;
         }
-        if(tab==Panel.Games){
+        if(tab!=Panel.Chat){
             // A chat request belongs to its composer. Keep unsent content for a retry.
             if(room.Waiting){room.CancelChat();FailQuestion("已停止，问题已保留");}
             room.FinishVoice(false);
             GUIUtility.keyboardControl=0;
         }
+        EnterPage(tab);
         Current=tab;
         opened=Time.unscaledTime;
     }
@@ -114,27 +121,31 @@ public sealed partial class PetHud
         var clip=R(17,y,386,height);
         float oldX=ox,oldY=oy;
         GUI.BeginGroup(clip);
-        ox-=clip.x+(OnBoard?0:386*unit*pageOffset);
         oy-=clip.y;
-        if(OnBoard){
+        ox-=clip.x;
+        if(OnBoard){inHeader=true;DrawBoardPage();}
+        else{
             inHeader=true;
-            DrawBoardPage();
-        }
-        else if(pageOffset<1){
-            DrawChatPage(y,height);
-            if(pageOffset>0&&!room.Waiting&&y-Rest<108)
-                Text(draft.Length==0?"跟大肥鱼说点什么…":draft,75,Dock-65+y-Rest,244,36,13,
-                    draft.Length==0?Muted:Ink,false,TextAnchor.MiddleLeft);
-        }
-        if(!OnBoard&&pageOffset>0){
-            ox+=386*unit;
-            if(pageOffset>=.5f)inHeader=true;
-            Box(35,y+35,350,.7f,"748BB644");
-            if(travel<1)Icon(2,40,y+19,23);
-            Text("小游戏",57,y+2,74,34,15,Ink,true,TextAnchor.MiddleLeft);
-            Text("挑一个，和我一起玩吧！",127,y+2,219,34,12,"455F92",false,TextAnchor.MiddleLeft);
-            Text("×",358,y,44,34,20,Ink,true);
-            GameCards(y,selectedCard);
+            for(int i=-1;i<=3;i++){
+                if(Mathf.Abs(pageOffset-i)>=1)continue;
+                ox=oldX-clip.x+(i-pageOffset)*386*unit;
+                if(i==0){
+                    DrawChatPage(y,height);
+                    if(pageOffset!=0&&!room.Waiting&&y-Rest<108)
+                        Text(draft.Length==0?"跟大肥鱼说点什么…":draft,75,Dock-65+y-Rest,244,36,13,Muted,false,TextAnchor.MiddleLeft);
+                    continue;
+                }
+                Box(35,y+35,350,.7f,"748BB644");
+                if(travel<1)Icon(i+1,40,y+19,23);
+                Text(names[i+1],57,y+2,74,34,15,Ink,true,TextAnchor.MiddleLeft);
+                string tip=i<0?"小鱼今天想吃什么？":i==1?"挑一个，和我一起玩吧！":i==2?"纸上翻页 · 边缘切换":"把小窝调成喜欢的样子";
+                Text(tip,120,y+2,230,34,12,"455F92",false,TextAnchor.MiddleLeft);
+                Text("×",358,y,44,34,20,Ink,true);
+                if(i==1)GameCards(y,selectedCard);
+                else if(i==2)DrawDiary(y,height);
+                else GlassMenu(i<0,y,height,null);
+            }
+            if(Current!=Panel.Chat)inHeader=true;
         }
         ox=oldX;oy=oldY;
         GUI.EndGroup();
@@ -143,7 +154,7 @@ public sealed partial class PetHud
     void CancelGlassGesture()
     {
         selectedCard=-1;
-        trackingGlass=sideways=vertical=scrolling=false;
+        trackingGlass=sideways=vertical=scrolling=drawerGesture=bookGesture=false;
     }
     void BeginGlassGesture(Vector2 pos)
     {
@@ -152,13 +163,15 @@ public sealed partial class PetHud
         if(Current==Panel.Chat){
             if(drawerOpen){TopicsPanel(pos);return;}
             if(R(49,Rim+10,62,25).Contains(pos)){drawerOpen=true;topicPage=0;GUIUtility.keyboardControl=0;return;}
+            drawerGesture=pos.x<ox+64*unit;
             ChatClick(pos);
             if(!scrolling)return;
         }else{
             if(R(358,Rim,50,37).Contains(pos)){Dismiss();return;}
             if(R(17,Rim-5,341,40).Contains(pos)){Grab(pos);return;}
             if(!R(17,Rim+35,386,Dock-43-Rim).Contains(pos))return;
-            selectedCard=GameAt(pos);
+            if(Current==Panel.Games)selectedCard=GameAt(pos);
+            bookGesture=Current==Panel.Diary&&R(57,Rim+43,306,Dock-Rim-100).Contains(pos);
         }
         trackingGlass=true;
         pressPoint=pos;
@@ -175,8 +188,9 @@ public sealed partial class PetHud
             if(sideways){scrolling=false;pageVelocity=0;}
         }
         if(sideways){
-            if(Current==Panel.Chat)drawer=Mathf.Clamp01(delta.x/314);
-            pageOffset=Mathf.Clamp01(PageGoal-delta.x/386);
+            if(bookGesture)return;
+            if(drawerGesture&&delta.x>0){drawer=Mathf.Clamp01(delta.x/314);pageOffset=0;}
+            else{drawer=0;pageOffset=Mathf.Clamp(PageGoal-delta.x/386,-1,3);}
         }
         else if(vertical&&Current==Panel.Chat)ScrollChat(screen);
     }
@@ -188,10 +202,18 @@ public sealed partial class PetHud
             drawerOpen=!cancel&&drawer>.16f;
             if(drawerOpen){topicPage=0;GUIUtility.keyboardControl=0;}
         }
+        if(bookGesture&&sideways){
+            float dx=(screen.x-pressPoint.x)/unit;
+            if(!cancel&&Mathf.Abs(dx)>36)TurnLeaf(dx>0?-1:1);
+            CancelGlassGesture();return;
+        }
+        bool tap=!cancel&&!vertical&&!sideways;
         int card=selectedCard;
         bool change=!cancel&&sideways&&Mathf.Abs(pageOffset-PageGoal)>.15f;
         CancelGlassGesture();
-        if(change)SwitchGlass(Current==Panel.Games?Panel.Chat:Panel.Games);
+        if(change)SwitchGlass((Panel)((int)Current+(pageOffset>PageGoal?1:-1)));
+        else if(tap&&(Current==Panel.Settings||Current==Panel.Feed))GlassMenu(Current==Panel.Feed,Rim,Dock-Rim-8,pressPoint);
+        else if(tap&&Current==Panel.Diary)DiaryTap(pressPoint);
         else if(!cancel&&card>=0&&GameAt(new Vector2(screen.x,Screen.height-screen.y))==card)
         {
             if(card==2)Dismiss(then:room.StartStarGame);

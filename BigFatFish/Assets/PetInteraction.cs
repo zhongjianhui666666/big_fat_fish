@@ -78,7 +78,7 @@ public partial class FishRoom
         pokes=0;
         Life.lastTouch=Life.clock;
         bool repeat=Life.clock-Life.lastStroke<6;
-        Life.strokes++;Life.lastStroke=Life.clock;
+        Life.RememberDay("被摸了摸头");Life.strokes++;Life.lastStroke=Life.clock;
         Perform(repeat?Pick(Show.Purr,Show.Bashful):Show.Pat,true);
         Life.Feel("开心",55);Save();
     }
@@ -89,6 +89,7 @@ public partial class FishRoom
     }
     void Poke(Vector2 delta)
     {
+        Life.RememberDay("被戳了一下");
         AimGaze(PixelFromDelta(delta));
         pokes=Time.time-pokeTime<1.75f?pokes+1:1;
         pokeTime=Time.time;

@@ -111,6 +111,15 @@ public class DesktopPreview : MonoBehaviour
             var pixel=new Vector2(q.x*Screen.width,q.y*Screen.height);
             room.Pointer(pixel,true);room.Release(pixel);
         }
+        void GlassTile(int row,int col){
+            var safe=Screen.safeArea;
+            float scale=room.Hud.Pixels;
+            float height=(room.Hud.EdgePixel-safe.yMin)/scale-87;
+            float step=Mathf.Min(82,(height-52)/4);
+            float dy=43+Mathf.Max(0,(height-52-step*4)*.4f)+step*(row+.5f);
+            var point=new Vector2(safe.center.x+(col==0?-90:90)*scale,room.Hud.EdgePixel-dy*scale);
+            room.Pointer(point,true);room.Release(point);
+        }
         IEnumerator Snap(string label,string state,float delay)
         {
             yield return new WaitForSeconds(delay);
@@ -168,7 +177,7 @@ public class DesktopPreview : MonoBehaviour
             yield return Snap("VoiceDeep","Idle",.85f);
             Press(364,45);
             yield return Snap("VoiceSettings","Idle",.82f);
-            Press(290,267);
+            GlassTile(1,1);
             float top=h-(h-459)*.5f;
             yield return Snap("VoicePanel","Idle",.4f);
             Expect(room.Hud.Current==PetHud.Panel.Voice,"settings");
@@ -212,7 +221,7 @@ public class DesktopPreview : MonoBehaviour
             float hudUnit=Mathf.Min(bounds.width/420,bounds.height/475);
             room.Hud.Click(new Vector2(bounds.center.x+133*hudUnit,bounds.yMin+45*hudUnit));
             if(room.Hud.Current!=PetHud.Panel.Settings)errors++;
-            room.Hud.Click(new Vector2(bounds.center.x-123*hudUnit,bounds.yMin+322*hudUnit));
+            yield return new WaitForSeconds(1.2f);GlassTile(3,1);
             if(!room.DeskOpen){Debug.LogError("Failed to open animation desk");Application.Quit(1);yield break;}
             var seen=new System.Collections.Generic.HashSet<Show>();
             for(int group=0;group<FishRoom.Samples.Length;group++){
@@ -314,6 +323,19 @@ public class DesktopPreview : MonoBehaviour
             var match=new GomokuSnapshot{action=GomokuAction.End,outcome=GameOutcome.Loss,moves=31,petBlocks=2};
             var fact=new PetEvent<GomokuSnapshot>(System.Guid.NewGuid(),32,GameActor.Visitor,GameActor.Pet,match);
             if(!saved.Record(fact)||saved.Record(fact))errors++;
+            var days=new PetLife{clock=PetLife.Now};
+            days.RememberDay("吃了焦糖布丁");
+            saved.Add("一起画水母","好呀");
+            saved.Add("不应进入日记","仅本机",null,true);
+            var leaf=saved.Pages(days)[0];
+            if(!leaf.games.Contains("你赢")||!leaf.Material(true).Contains("水母")||
+                leaf.Material(true).Contains("不应进入")||leaf.Material(true).Contains("五子棋")||
+                leaf.Material(false).Contains("布丁")||!leaf.Local().Contains("布丁"))errors++;
+            if(!saved.WriteLeaf(leaf,"水母和布丁",saved.Revision)||ChatMemory.Load(temp).Written(leaf)!="水母和布丁")errors++;
+            int oldRevision=saved.Revision;
+            saved.Remove();
+            if(saved.Written(leaf)!=null||saved.WriteLeaf(leaf,"旧日记",oldRevision))errors++;
+            System.IO.File.Delete(temp+".chat.jsonl");
             saved=ChatMemory.Load(temp);
             if(ChatMemory.IsGameQuery("上次输入的内容是什么")||ChatMemory.IsGameQuery("上次玩了几次")||
                 !ChatMemory.IsGameQuery("上次谁赢了？")||!ChatMemory.IsGameQuery("昨天五子棋谁赢了？"))errors++;
@@ -432,7 +454,7 @@ public class DesktopPreview : MonoBehaviour
             yield return Snap("Scroll","Idle",.1f);
             yield return DragRim(true);
             yield return Snap("Pinned","Idle",.7f);
-            Click(364,45);yield return new WaitForSeconds(1.5f);Click(283,323);
+            Click(364,45);yield return new WaitForSeconds(1.5f);GlassTile(0,1);
             if(room.Hud.Current!=PetHud.Panel.Memory)errors++;
             yield return Snap("Notes","Idle",.4f);
             float listTop=bounds.height/u*.5f+215;
@@ -617,7 +639,18 @@ public class DesktopPreview : MonoBehaviour
             Swipe(false);
             yield return new WaitForSeconds(.65f);
             VerifyGame(SamePanel(PetHud.Panel.Chat),"swipe right to chat");
+            void EdgeSwipe(){
+                var start=room.Hud.GameCardCenter(0);
+                start.x=Screen.safeArea.center.x-173*room.Hud.Pixels;
+                var end=start+Vector2.right*151*room.Hud.Pixels;
+                room.Pointer(start,true);room.Pointer(end,false);room.Release(end);
+            }
             Swipe(false);
+            yield return Snap("GlassMeals","Idle",.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Feed),"swipe to kitchen");
+            Swipe(true);
+            yield return new WaitForSeconds(.65f);
+            EdgeSwipe();
             yield return new WaitForSeconds(.3f);
             VerifyGame(room.Hud.TopicsOpen,"right swipe opens conversations");
             string original=room.Memory.Current.id;
@@ -631,7 +664,7 @@ public class DesktopPreview : MonoBehaviour
             VerifyGame(room.Memory.Current.id!=original&&room.Memory.recent.Count==0,"open fresh topic");
             room.Memory.Add("想学 Blender，先从什么开始？","可以从一个小杯子开始。");
             yield return new WaitForSeconds(.35f);
-            Swipe(false);
+            EdgeSwipe();
             yield return Snap("Topics","Idle",.35f);
             DrawerTap(159);
             VerifyGame(room.Memory.Current.id==original&&room.Memory.recent.Count==turns,"restore original topic");
@@ -639,8 +672,20 @@ public class DesktopPreview : MonoBehaviour
             Swipe(true);
             yield return new WaitForSeconds(.65f);
             VerifyGame(SamePanel(PetHud.Panel.Games),"swipe left to cards");
+            room.Life.days.Add(new PetLife.Day{date=PetLife.DateKey(room.Life.clock-86400),events=new System.Collections.Generic.List<string>{"被摸了摸头"}});
+            room.Life.RememberDay("吃了焦糖布丁");room.Life.RememberDay("井字棋输了");
+            Swipe(true);
+            yield return Snap("GlassDiary","Idle",.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Diary),"swipe to diary");
+            Swipe(false);
+            yield return Snap("EarlierLeaf","Idle",.56f);
+            VerifyGame(SamePanel(PetHud.Panel.Diary),"turn page");
+            var side=room.Hud.GameCardCenter(1);side.x=Screen.safeArea.center.x+172*room.Hud.Pixels;
+            room.Pointer(side,true);room.Release(side-Vector2.right*159*room.Hud.Pixels);
+            yield return Snap("GlassSettings","Idle",.65f);
+            VerifyGame(SamePanel(PetHud.Panel.Settings),"edge swipe to settings");
             Button(133,45,PetHud.Panel.Chat);
-            yield return new WaitForSeconds(.65f);
+            yield return new WaitForSeconds(.85f);
             Button(210,45,PetHud.Panel.Games);
             yield return new WaitForSeconds(.65f);
             VerifyGame(SamePanel(PetHud.Panel.Games),"dock keeps glass");
@@ -712,8 +757,8 @@ public class DesktopPreview : MonoBehaviour
             Check(room.Performance==Show.Pat,"stroke");
             yield return new WaitForSeconds(.92f);
             Button(56,45,PetHud.Panel.Feed);
-            yield return Snap("Meals","Idle",.45f);
-            Button(340,122,PetHud.Panel.Closed);
+            yield return Snap("Meals","Idle",1.2f);
+            GlassTile(3,1);yield return new WaitForSeconds(.75f);
             yield return Snap("Nest","Idle",1.33f);
             yield return Snap("Offer","Idle",.76f);
             Check(room.Offering&&room.Room.bowl.gameObject.activeSelf,"offer");
@@ -792,13 +837,13 @@ public class DesktopPreview : MonoBehaviour
             foreach(int i in new[]{0,4,1,6,2})room.PlaceMark(i);
             yield return Snap("Sulk","Idle",2.57f);
             Check(room.Performance==Show.Sulk&&room.Life.echoUnlocked,"streak");
-            Button(56,45,PetHud.Panel.Feed);Button(213,125,PetHud.Panel.Closed);
+            Button(56,45,PetHud.Panel.Feed);yield return new WaitForSeconds(.85f);GlassTile(2,0);yield return new WaitForSeconds(.75f);
             yield return Snap("Friends","Idle",3.01f);
             Check(room.Life.streak==0&&room.Performance==Show.Reconcile,"pudding");
             yield return new WaitForSeconds(1.1f);
             EndRecording();
             Button(364,45,PetHud.Panel.Settings);
-            Button(233,139,PetHud.Panel.Echo);
+            yield return new WaitForSeconds(1.2f);GlassTile(3,0);
             yield return Snap("Echo","Idle",.25f);
             Button(210,45,PetHud.Panel.Games);
             yield return PickGame(1,PetHud.Panel.Board);
@@ -809,7 +854,7 @@ public class DesktopPreview : MonoBehaviour
             Application.Quit(errors==0?0:1);yield break;
         }
         Button(56,45,PetHud.Panel.Feed);
-        yield return Snap("Feed","Idle",.26f);
+        yield return Snap("Feed","Idle",1.2f);
         Button(133,45,PetHud.Panel.Chat);
         yield return Snap("Chat","Idle",1f);
         Button(362,126,PetHud.Panel.Chat);
@@ -817,13 +862,13 @@ public class DesktopPreview : MonoBehaviour
             if(room.Hud.Current!=PetHud.Panel.Key)errors++;
         room.Hud.Back();
         if(room.Hud.Current!=PetHud.Panel.Chat)errors++;
-        Button(287,45,PetHud.Panel.Chat);
+        Button(287,45,PetHud.Panel.Diary);
         yield return Snap("Diary","Idle",.25f);
         Button(210,45,PetHud.Panel.Games);
         yield return Snap("Games","Idle",.25f);
         Button(364,45,PetHud.Panel.Settings);
-        yield return Snap("Settings","Idle",.25f);
-        Button(210,202,PetHud.Panel.Key);
+        yield return Snap("Settings","Idle",.85f);
+        GlassTile(2,0);
         yield return Snap("Key","Idle",.25f);
         Button(210,345,PetHud.Panel.Closed);
         if(room.Life.cakes!=0||room.Life.puddings!=0)errors++;
@@ -850,7 +895,7 @@ public class DesktopPreview : MonoBehaviour
         for(int i=0;i<3;i++){yield return new WaitForSeconds(1);Tap(Harbor.PC);}
         yield return new WaitForSeconds(6.6f);
         Button(56,45,PetHud.Panel.Feed);
-        Button(83,125,PetHud.Panel.Closed);
+        yield return new WaitForSeconds(1.2f);GlassTile(1,0);yield return new WaitForSeconds(.7f);
         yield return Snap("Snack","Eat",.66f);
         if(room.Life.cakes!=1||room.Life.wins!=1)errors++;
         yield return new WaitForSeconds(2.2f);
@@ -859,7 +904,7 @@ public class DesktopPreview : MonoBehaviour
         Tap(room.PetPosition+Vector3.up*.55f);
         yield return Snap("Explanation","Idle",.35f);
         Button(364,45,PetHud.Panel.Settings);
-        Button(180,267,PetHud.Panel.Journal);
+        yield return new WaitForSeconds(1.2f);GlassTile(1,0);
         yield return Snap("History","Idle",.3f);
         room.Hud.Back();
         if(room.Hud.Current!=PetHud.Panel.Settings)errors++;

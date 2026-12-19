@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [Serializable]
-public sealed class PetLife
+public sealed partial class PetLife
 {
     public int version=1;
     public float fullness=58,energy=74;
@@ -49,6 +49,7 @@ public sealed class PetLife
 
     public void Note(string text)
     {
+        if(!text.StartsWith("五子棋"))RememberDay(text);
         history.Insert(0,DateTimeOffset.FromUnixTimeSeconds(clock).ToLocalTime().ToString("MM/dd HH:mm")+"   "+text);
         if(history.Count>60)history.RemoveRange(60,history.Count-60);
     }

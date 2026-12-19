@@ -4,7 +4,7 @@
 
 - **已完成**　DeepSeek 双模式、图片请求、当天回顾、动作前缀。
 - **在做**　待核实，基线无在途记录。
-- **未实现**　多服务商适配、网络流式接收、持久分日日记。
+- **未实现**　多服务商适配、网络流式接收。
 - **主脚本**　[PetDialogue.cs](../../BigFatFish/Assets/PetDialogue.cs)。
 - **对外协作入口**　SendChat、CancelChat、PetDialogue.AnswerText。跨模块调用参见[调用契约](../INTERFACES.md)。
 - **依赖与协作**　数据、界面、演出、音频、游戏。
@@ -23,3 +23,7 @@
 
 覆盖上一节的无额外调用约定。自动整理和近期对话同时开启时，联网答复后用 deepseek-flash 整理，调用会计费。请求含近期可用问答及旧摘要，不带图片。默认跳过已整理轮次，手动重整使用近期窗口。用新 profile 整体替换跨对话记忆，用 summary 和 title 更新原对话。失败时保留旧摘要，无摘要时才用本地节选。模型可能误判或遗漏，不把生成内容当游戏事实。
 2026-12-19 Windows Prototype.Windows 通过。-petCheck -chatCheck 和 -petCheck -gameCheck 零失败，见 build/topics-chatCheck.log 与 build/topics-gameCheck.log。验证模拟摘要解析、跨对话隔离、重启、开关、拒绝清理后旧结果、滑动新建和切回。未实测真实服务及 Android。
+
+## 2026-12-19 毛玻璃导航与分日日记
+
+日记入口独立于 SendChat。FishRoom.WriteDiary 复用相同服务和密钥，自动或手动请求，当前只允许一条在途。材料仅取当日可用问答和获准手账。远端失败时保留本机页，五子棋在本地拼接，日记不会写入聊天上下文。尚未实测真实模型文风及事实准确性。

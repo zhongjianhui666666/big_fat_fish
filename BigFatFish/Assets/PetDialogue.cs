@@ -5,7 +5,7 @@ using System.Collections;
 using System.Text;
 
 // Only whitelisted actions can cross the dialogue boundary.
-public static class PetDialogue
+public static partial class PetDialogue
 {
     public enum Intent { Speak, Draw, Play, Jump, Smile, Sulk, Recall, Shy, Surprise, Comfort, Dance, Spin }
     [Serializable] class Message { public string role,content; }

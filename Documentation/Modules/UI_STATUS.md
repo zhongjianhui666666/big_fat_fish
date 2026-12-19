@@ -19,4 +19,9 @@
 
 ## 多对话与 AI 记忆
 
-GameCards 处理聊天右滑抽屉与新建、切换、删除。左滑到游戏不变。GlassChat 在记忆管理第四栏加入 AI 记忆页。切换会中止正在等待的普通回复，文字草稿仅在当前进程保留，未发图片不跨对话。
+GameCards 处理聊天左边缘右滑抽屉与新建、切换、删除。左滑到游戏不变。GlassChat 在记忆管理第四栏加入 AI 记忆页。切换会中止正在等待的普通回复，文字草稿仅在当前进程保留，未发图片不跨对话。
+
+## 2026-12-19 毛玻璃导航与分日日记
+
+GameCards 管理五页滑动，Slot 依次为 -1 至 3。PetHud.GlassMenu 绘制和命中喂食与设置，松手确认，喂食经 Dismiss 回调执行。聊天靠左起滑打开对话列表。日记纸面翻页、两侧换模块。书页绘制见 [FishDiary](../../BigFatFish/Assets/FishDiary.cs)。
+Windows 预览构建成功。build/glass-{game,chat,voice,desk,pet,stage}Check.log 各专项零失败。宠物与演出在最终调整日记断行和设置文案前执行，其余在调整后复跑。覆盖翻页、底栏切换、对话抽屉、投喂、日记写入失效、联网材料过滤、语音及动画测试台。Android 与真实 API 未测。

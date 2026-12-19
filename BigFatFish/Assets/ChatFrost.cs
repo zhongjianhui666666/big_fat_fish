@@ -55,6 +55,7 @@ public partial class FishRoom
         else if(Mathf.Abs(side)>.48f){line="嘘，耳朵边上有点痒！";show=Show.Bashful;}
         else {line=Random.value<.5f?"摸头可以，别压扁我的呆毛！":"嗯？在这儿呢，没掉下去。";show=Show.Hello;}
         Perform(show);
+        Life.RememberDay("趴在聊天框上被你戳了戳");
         Memory.Add("（轻轻戳了戳大肥鱼）",line,local:true);
         hud.AfterTap();Speak(line);
     }

@@ -3,7 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class ChatMemory
+public sealed partial class ChatMemory
 {
     public const string DefaultPersona="你是Q版虚拟宠物大肥鱼，蓝发鲸鱼娘，贪吃、傲娇、爱吐槽，善良体贴。";
     public const int Capacity=128;
@@ -32,6 +32,7 @@ public sealed class ChatMemory
         public string epoch,active,profile;
         public bool noAI;
         public List<Topic> topics;
+        public List<DiaryEntry> diary;
     }
     [Serializable] public sealed class Turn
     {
@@ -132,13 +133,14 @@ public sealed class ChatMemory
         }
     }
     Store Copy()=>new Store{version=2,persona=Persona,share=Share,noHistory=!History,noActivity=!Activity,entries=new List<Note>(notes),
-        active=data.active,profile=data.profile,noAI=data.noAI,topics=data.topics.ConvertAll(t=>t.Copy()),
+        diary=data.diary==null?new List<DiaryEntry>():new List<DiaryEntry>(data.diary),active=data.active,profile=data.profile,noAI=data.noAI,topics=data.topics.ConvertAll(t=>t.Copy()),
         epoch=data.epoch,matches=new List<MatchRecord>(data.matches),stopRecording=data.stopRecording,muteRematch=data.muteRematch,lastRematch=data.lastRematch};
     public bool Configure(string persona,bool share,bool history,bool activity)
     {
         if(!Valid(persona,320)){Warning="人设不能为空或包含凭据";return false;}
         var next=Copy();
         Revision++;
+        if(history!=History||activity!=Activity)next.diary.Clear();
         next.persona=persona.Trim();next.share=share;next.noHistory=!history;next.noActivity=!activity;
         return Save(next);
     }
@@ -262,7 +264,7 @@ public sealed class ChatMemory
         next.topics.RemoveAll(t=>t.id==id);
         if(next.topics.Count==0)next.topics.Add(new Topic{id=Guid.NewGuid().ToString("N"),title="新对话"});
         if(selected)next.active=next.topics[0].id;
-        next.profile="";
+        next.profile="";next.diary.Clear();
         if(!Save(next))return false;
         if(path!=null){
             try{File.Delete(ArchiveFor(id)+".tmp");File.Delete(ArchiveFor(id));}
@@ -275,7 +277,7 @@ public sealed class ChatMemory
     }
     static void ResetAI(Store next)
     {
-        next.profile="";
+        next.profile="";next.diary.Clear();
         foreach(var t in next.topics){t.summary="";t.through="";}
     }
     public bool SetAI(bool enabled)
@@ -351,7 +353,7 @@ public sealed class ChatMemory
         var next=Copy();
         var current=next.topics.Find(t=>t.id==next.active);
         current.title=rows.Count==0?"新对话":Short(rows[0].question,16);
-        current.summary=current.through=next.profile="";
+        current.summary=current.through=next.profile="";next.diary.Clear();
         if(!Save(next))return;
         Revision++;
         if(ReplaceArchive(rows))foreach(var photo in photos)UnityEngine.Object.Destroy(photo);
