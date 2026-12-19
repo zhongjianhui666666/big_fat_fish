@@ -90,7 +90,17 @@ public sealed class RagNote
     public int lane,mask;
     public enum State { Waiting,Holding,Hit,Miss }
     public State state;
-    internal bool perfect;
+    internal bool perfect,early;
+}
+
+public enum RagGrade { None,Hold,Perfect,Good,Miss }
+
+public struct RagHit
+{
+    public RagGrade grade;
+    public float at;
+    public int lane,keys;
+    public bool early,tail;
 }
 
 public sealed class RagRound
@@ -99,12 +109,22 @@ public sealed class RagRound
     readonly RagNote[] held=new RagNote[4];
     public int First {get;private set;}
     public int Combo,Best,Perfect,Good,Miss,Reaction;
-    public float ReactionAt=-5,FeedbackAt=-5;
-    public string Feedback="";
+    public float ReactionAt=-5,ScoreAt=-5,ComboAt=-5;
+    public int Gain {get;private set;}
+    public float MilestoneAt {get;private set;}=-5;
+    public readonly RagHit[] Hits=new RagHit[4];
+    public event Action<RagHit> Judged;
+    void Signal(RagNote n,RagGrade grade,float now,bool tail=false)
+    {
+        var hit=new RagHit{grade=grade,lane=n.lane,at=now,early=n.early,tail=tail};
+        for(int bits=n.mask;bits!=0;bits&=bits-1)hit.keys++;
+        Hits[n.lane]=hit;
+        Judged?.Invoke(hit);
+    }
     public int Score=>(int)Math.Round((Perfect+Good*.65)*1000000/Notes.Count);
     public int Resolved=>Perfect+Good+Miss;
     public readonly float Window;
-    float group=-1;
+    float group=-1,scoreGroup=-1;
     int chord;
     public RagRound(RagScore score,int level)
     {
@@ -114,14 +134,21 @@ public sealed class RagRound
     public bool Holding(int lane)=>held[lane]!=null;
     void Finish(RagNote n,bool ok,float now)
     {
+        bool tail=n.state==RagNote.State.Holding;
         n.state=ok?RagNote.State.Hit:RagNote.State.Miss;
-        if(!ok){Miss++;Combo=0;Feedback="MISS";}
+        ComboAt=now;
+        if(!ok){Miss++;Combo=0;}
         else{
+            int before=Score;
             Best=Math.Max(Best,++Combo);
-            if(n.perfect){Perfect++;Feedback="PERFECT";}
-            else{Good++;Feedback="GOOD";}
+            if(Combo%10==0)MilestoneAt=now;
+            if(n.perfect)Perfect++;else Good++;
+            float beat=tail?n.end:n.time;
+            Gain=(beat==scoreGroup?Gain:0)+Score-before;
+            scoreGroup=beat;
+            ScoreAt=now;
         }
-        FeedbackAt=now;
+        Signal(n,!ok?RagGrade.Miss:n.perfect?RagGrade.Perfect:RagGrade.Good,now,tail);
     }
     public void Tick(float now)
     {
@@ -137,13 +164,14 @@ public sealed class RagRound
         for(int i=First;i<Notes.Count&&Notes[i].time<=now+Window;i++){
             var n=Notes[i];
             if(n.lane!=lane||n.state!=RagNote.State.Waiting)continue;
+            n.early=now<n.time;
             n.perfect=Math.Abs(n.time-now)<=Window*.48f;
             if(group!=n.time){group=n.time;chord=0;}
             chord|=1<<lane;
             Reaction=chord;ReactionAt=now;
             if(n.end>n.time){
                 held[lane]=n;n.state=RagNote.State.Holding;
-                Feedback="HOLD";FeedbackAt=now;
+                Signal(n,RagGrade.Hold,now);
             }else Finish(n,true,now);
             return true;
         }

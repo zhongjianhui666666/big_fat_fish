@@ -17,7 +17,37 @@ public sealed class RagStage : MonoBehaviour
     public readonly bool[] Down=new bool[4];
     readonly int[] touches={-1,-1,-1,-1};
     static readonly KeyCode[] keys={KeyCode.D,KeyCode.F,KeyCode.J,KeyCode.K};
-    AudioSource player;
+    AudioSource player,percussion;
+    readonly AudioClip[] taps=new AudioClip[4];
+    internal Texture2D Glow {get;private set;}
+    void BuildGlow()
+    {
+        Glow=new Texture2D(64,64,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+        for(int i=0;i<64;i++)for(int j=0;j<64;j++){
+            float d=new Vector2(i-31.5f,j-31.5f).magnitude/31.5f;
+            float a=Mathf.Clamp01(1-d);
+            Glow.SetPixel(i,j,new Color(1,1,1,a*a));
+        }
+        Glow.Apply(false,true);
+    }
+    void BuildPercussion()
+    {
+        percussion=gameObject.AddComponent<AudioSource>();
+        percussion.playOnAwake=false;
+        percussion.spatialBlend=0;
+        // A short wooden attack and two damped glass partials. Reuse all four clips.
+        for(int i=0;i<taps.Length;i++){
+            var data=RagAudio.Strike(i);
+            taps[i]=AudioClip.Create("Key strike "+i,data.Length,1,44100,false);
+            taps[i].SetData(data,0);
+        }
+    }
+    void OnHit(RagHit hit)
+    {
+        if(!Live||room.Life.muted||hit.grade==RagGrade.Miss)return;
+        int sound=hit.tail?3:hit.grade==RagGrade.Good?1:hit.grade==RagGrade.Hold?2:0;
+        percussion.PlayOneShot(taps[sound],.68f/Mathf.Sqrt(hit.keys));
+    }
     FishRoom room;
     CancellationTokenSource cancel;
     Task<float[]> rendering;
@@ -37,6 +67,8 @@ public sealed class RagStage : MonoBehaviour
             player=gameObject.AddComponent<AudioSource>();
             player.playOnAwake=false;player.spatialBlend=0;player.volume=.85f;
             BuildPiano(room.surface);
+            BuildPercussion();
+            BuildGlow();
         }
         keyboard.gameObject.SetActive(true);
         ResetSong();
@@ -45,6 +77,8 @@ public sealed class RagStage : MonoBehaviour
     {
         if(cancel!=null){cancel.Cancel();cancel.Dispose();cancel=null;}
         rendering=null;
+        if(Round!=null)Round.Judged-=OnHit;
+        if(percussion)percussion.Stop();
         if(player&&player.clip){
             player.Stop();
             var clip=player.clip;player.clip=null;Destroy(clip);
@@ -65,6 +99,8 @@ public sealed class RagStage : MonoBehaviour
     void OnDestroy()
     {
         ReleaseAudio();
+        if(Glow)Destroy(Glow);
+        foreach(var clip in taps)if(clip)Destroy(clip);
         if(!keyboard)return;
         foreach(var f in keyboard.GetComponentsInChildren<MeshFilter>(true))Destroy(f.sharedMesh);
         Destroy(keyboard.GetComponent<MeshRenderer>().sharedMaterial);
@@ -81,6 +117,7 @@ public sealed class RagStage : MonoBehaviour
             var voice=new VoiceSettings{volume=v.volume,enabled=v.enabled,pitch=v.pitch,formant=v.formant,chirp=v.chirp};
             vocal=voice.enabled&&voice.volume>0;
             Song=song;Round=new RagRound(song,Level);
+            Round.Judged+=OnHit;
             cancel=new CancellationTokenSource();
             var token=cancel.Token;
             State=Mode.Loading;
@@ -100,7 +137,7 @@ public sealed class RagStage : MonoBehaviour
     {
         if(!Live)return;
         State=Mode.Paused;
-        player.Pause();ClearKeys();
+        player.Pause();percussion.Stop();ClearKeys();
     }
     public void ResumeSong()
     {
@@ -129,7 +166,7 @@ public sealed class RagStage : MonoBehaviour
             }catch(Exception e){Failed(e);return;}
         }
         if(!Live)return;
-        player.mute=room.Life.muted;
+        percussion.mute=player.mute=room.Life.muted;
         if(!player.isPlaying){
             if(Now<Song.Duration-.5f){Failed(new InvalidOperationException("Audio stopped"));return;}
             Round.Tick(Song.Duration);
@@ -193,7 +230,7 @@ public sealed class RagStage : MonoBehaviour
         float sway=Live?Mathf.Sin(Beat*Mathf.PI):0;
         actor.position+=scale*(Vector3.up*(.49f*jump*(1-jump)+.009f*sway)-Vector3.right*(rolls[mask]*.002f*pulse));
         actor.rotation*=Quaternion.Euler(bows[mask]*pulse,rolls[mask]*pulse*.5f,rolls[mask]*pulse+2*sway);
-        for(int i=0;i<4;i++)lights[i].gameObject.SetActive(Down[i]);
+        for(int i=0;i<4;i++)lights[i].gameObject.SetActive(Down[i]||(Live&&Round.Hits[i].grade!=RagGrade.None&&Round.Hits[i].grade!=RagGrade.Miss&&Now-Round.Hits[i].at<.14f));
     }
     void BuildPiano(Shader shader)
     {

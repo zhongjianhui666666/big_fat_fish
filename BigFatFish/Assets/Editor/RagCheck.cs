@@ -29,12 +29,29 @@ public static class RagCheck
             round.Tick(song.Duration);
             Check(holds>0&&round.Perfect==round.Notes.Count&&round.Score==1000000&&round.Best==round.Perfect,"autoplay");
             Check(level==0||round.Reaction==15,"final jump");
+            var sample=new RagRound(song,level);
+            int signals=0;
+            sample.Judged+=hit=>signals++;
+            var first=sample.Notes[0];
+            sample.Press(first.lane,first.time-.75f*sample.Window);
+            var result=sample.Hits[first.lane];
+            Check(result.grade==RagGrade.Good&&result.early&&sample.Gain==sample.Score&&signals==1,"early feedback");
+            var late=new RagRound(song,level);
+            late.Press(first.lane,first.time+.75f*late.Window);
+            Check(late.Hits[first.lane].grade==RagGrade.Good&&!late.Hits[first.lane].early,"late feedback");
+            if(level>0){
+                int total=round.Notes.Count;
+                int prior=(int)Math.Round((total-4)*1000000.0/total);
+                Check(round.Gain==1000000-prior,"four-key gain");
+                foreach(var h in round.Hits)Check(h.grade==RagGrade.Perfect,"simultaneous feedback");
+            }
             var idle=new RagRound(song,level);
             idle.Tick(song.Duration);
             Check(idle.Miss==idle.Notes.Count&&idle.Score==0,"idle");
             var early=new RagRound(song,level);
             var hold=early.Notes.Find(n=>n.end>n.time);
             early.Press(hold.lane,hold.time);early.Release(hold.lane,hold.time+.01f);
+            Check(early.Hits[hold.lane].tail&&early.Hits[hold.lane].grade==RagGrade.Miss,"hold feedback");
             Check(hold.state==RagNote.State.Miss&&!early.Holding(hold.lane),"early");
             Debug.Log($"Rag {bpm} excerpt {excerpt} level {level}: {round.Perfect} notes {holds} holds");
         }

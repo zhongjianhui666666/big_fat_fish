@@ -7,6 +7,24 @@ internal static class RagAudio
     internal const int Rate=22050;
     const int Width=Rate*2;
 
+    internal static float[] Strike(int variant)
+    {
+        double hz=variant==0?1760:variant==1?980:variant==2?1320:2349;
+        var data=new float[5292];
+        var random=new Random(319);
+        double previous=0;
+        for(int i=0;i<data.Length;i++){
+            double t=i/44100.0,phase=2*Math.PI*t*hz;
+            double noise=random.NextDouble()-.5;
+            double click=(noise-previous)*.31*Math.Exp(-520*t);
+            previous=noise;
+            double body=.22*Math.Sin(phase*.48+2*(1-Math.Exp(-700*t)))*Math.Exp(-155*t);
+            double ring=(Math.Sin(phase)+.36*Math.Sin(phase*1.503))*Math.Exp(-t*(variant==1?93:46));
+            data[i]=(float)((click+body+.155*ring)*Math.Min(1,i/10.0)*Math.Min(1,(data.Length-i)/160.0));
+        }
+        return data;
+    }
+
     internal static float[] Render(RagScore score,byte[] bank,VoiceSettings settings,CancellationToken stop)
     {
         var data=new float[(int)(Rate*score.Duration)];
