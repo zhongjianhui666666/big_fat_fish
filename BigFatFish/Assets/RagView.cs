@@ -18,9 +18,45 @@ public sealed partial class PetHud
         Text("♪",x-41*u,y-59*u,36*u,46*u,37*u,"EC7CAA",true);
         Text("♫",x+2*u,y-53*u,42*u,39*u,30*u,"7460D0",true);
     }
+    const int TracksPerPage=4;
+    int PageCount=>(RagTrack.All.Length+TracksPerPage-1)/TracksPerPage;
+    float TrackRow=>Mathf.Min(78,(Dock-Rim-98)/TracksPerPage);
+    float TrackTop=>(Dock+Rim-10-TrackRow*TracksPerPage)/2;
+    void DrawLibrary(RagStage g)
+    {
+        BoardHeader("选曲  ·  "+RagTrack.All.Length+" 首");
+        for(int i=0;i<TracksPerPage;i++){
+            int index=g.LibraryPage*TracksPerPage+i;
+            if(index>=RagTrack.All.Length)break;
+            var track=RagTrack.All[index];
+            bool current=g.TrackIndex==index;
+            float y=TrackTop+i*TrackRow,h=TrackRow-4;
+            Box(32,y,356,h,current?"415DC1":"FAFCFFF5",12);
+            float cy=y+h/2;
+            Dot(56,cy,28,current?"2D459B":"E3E8FE");
+            Dot(56,cy,20,current?"879BEE":"B8C4ED");
+            Dot(56,cy,13,LaneColor[index%4]);
+            Dot(56,cy,5,current?"2D459B":"FFFFFF");
+            string ink=current?"FFFFFF":Ink;
+            Text(track.Title,79,cy-20,209,23,14,ink,true,TextAnchor.MiddleLeft);
+            Text(track.Composer,79,cy,207,20,11,current?"EFF4FF":Muted,false,TextAnchor.MiddleLeft);
+            Text(track.Edition+"  "+track.Time(track.Tempo),279,cy-20,101,23,12,ink,true,TextAnchor.MiddleRight);
+            Text(track.Tempo+" BPM",281,cy,99,20,11,current?"EFF4FF":Muted,false,TextAnchor.MiddleRight);
+        }
+        BoardButton("‹ 上一页",34,Dock-53,112);
+        Text($"{g.LibraryPage+1} / {PageCount}",147,Dock-53,126,42,15,Ink,true);
+        BoardButton("下一页 ›",274,Dock-53,112);
+    }
     internal void MusicInput()
     {
         Measure();
+        if(MusicGame.State==RagStage.Mode.Setup){
+            int direction=Input.GetKeyDown(KeyCode.LeftArrow)?-1:Input.GetKeyDown(KeyCode.RightArrow)?1:0;
+            if(direction!=0){
+                if(MusicGame.LibraryPage>=0)MusicGame.LibraryPage=(MusicGame.LibraryPage+direction+PageCount)%PageCount;
+                else MusicGame.SelectTrack(MusicGame.TrackIndex+direction);
+            }
+        }
         if(Input.GetKeyDown(KeyCode.Space)){
             if(MusicGame.Live)MusicGame.PauseSong();
             else if(MusicGame.State==RagStage.Mode.Paused)MusicGame.ResumeSong();
@@ -48,10 +84,26 @@ public sealed partial class PetHud
             if(y<Dock+68&&x>=17.5f&&x<17.5f+5*Step)Click(new Vector2(pos.x,Screen.height-pos.y));
             return;
         }
-        if(x>=17&&x<96&&y>=Rim&&y<Rim+42){Back();return;}
+        if(x>=17&&x<96&&y>=Rim&&y<Rim+42){
+            if(g.LibraryPage>=0)g.LibraryPage=-1;else Back();
+            return;
+        }
+        if(g.LibraryPage>=0){
+            if(y>=Dock-53&&y<Dock-11){
+                if(x>=34&&x<146)g.LibraryPage=(g.LibraryPage+PageCount-1)%PageCount;
+                if(x>=274&&x<386)g.LibraryPage=(g.LibraryPage+1)%PageCount;
+            }else if(x>=32&&x<388&&y>=TrackTop&&y<TrackTop+TracksPerPage*TrackRow){
+                int index=g.LibraryPage*TracksPerPage+(int)((y-TrackTop)/TrackRow);
+                if(index<RagTrack.All.Length)g.SelectTrack(index);
+            }
+            return;
+        }
         if(x<34||x>386)return;
         if(g.State==RagStage.Mode.Setup){
-            if(Mathf.Abs(y-(TempoY-gap))<20)g.Level=Mathf.Clamp((int)((x-34)/118),0,2);
+            if(y>=Rim&&y<Rim+42)g.LibraryPage=g.TrackIndex/TracksPerPage;
+            else if(Mathf.Abs(y-(TempoY-gap-36))<15&&x<94)g.SelectTrack(g.TrackIndex-1);
+            else if(Mathf.Abs(y-(TempoY-gap-36))<15&&x>326)g.SelectTrack(g.TrackIndex+1);
+            else if(Mathf.Abs(y-(TempoY-gap))<20)g.Level=Mathf.Clamp((int)((x-34)/118),0,2);
             else if(Mathf.Abs(y-(TempoY))<20){
                 if(x<130||x>290)g.Bpm=Mathf.Clamp(g.Bpm+(x<130?-4:4),60,144);
             }
@@ -67,23 +119,31 @@ public sealed partial class PetHud
     {
         var g=MusicGame;
         if(g.Live){DrawHighway(g);return;}
-        BoardHeader("演艺人");
+        if(g.LibraryPage>=0){DrawLibrary(g);return;}
+        BoardHeader(g.Track.Title);
+        if(g.State==RagStage.Mode.Setup){
+            Box(323,Rim+6,64,29,"415DC1",14);
+            Text("选曲 ›",323,Rim+6,64,29,14,"FFFFFF",true);
+        }
         float mid=MusicCenter,gap=RowGap;
         if(g.State==RagStage.Mode.Loading){
             Text("正在准备钢琴和哼唱…",30,mid-22,360,44,16,Ink,true);
             return;
         }
         if(g.State==RagStage.Mode.Setup){
-            Text(g.Error??"D   F   J   K   ·   点按短音符，按住长音符",30,TempoY-gap-36-16,360,32,13,Ink,true);
+            float cy=TempoY-gap-36;
+            Text("‹",34,cy-15,58,30,22,Ink,true);
+            Text("›",328,cy-15,58,30,22,Ink,true);
+            Text(g.Error??g.Track.Composer+"   ·   "+(g.TrackIndex+1)+" / "+RagTrack.All.Length,92,cy-15,236,30,13,Ink,true);
+            if(cy-Rim>100)Text("D   F   J   K   ·   短音点按，长音按住",30,cy-61,360,28,13,Muted,true);
             for(int i=0;i<3;i++)BoardButton(TempoLabels[i],34+i*119,TempoY-gap-21,114,g.Level==i);
             float y=TempoY-21;
             BoardButton("−",34,y,94);
             Text(g.Bpm+"  BPM",128,y,164,42,19,Ink,true);
             BoardButton("＋",292,y,94);
-            BoardButton("练习段",34,TempoY+gap-21,172,g.Excerpt);
-            int seconds=Mathf.RoundToInt(303.5f*60/g.Bpm);
-            BoardButton($"全曲  {seconds/60}:{seconds%60:00}",214,TempoY+gap-21,172,!g.Excerpt);
-            BoardButton("开始合奏",34,Dock-57,352,true);
+            BoardButton("练习段  "+g.Track.Time(g.Bpm,true),34,TempoY+gap-21,172,g.Excerpt);
+            BoardButton(g.Track.Edition+"  "+g.Track.Time(g.Bpm),214,TempoY+gap-21,172,!g.Excerpt);
+            BoardButton(cy-Rim>100?"开始合奏":"开始合奏   ·   D F J K",34,Dock-57,352,true);
             return;
         }
         bool paused=g.State==RagStage.Mode.Paused;
@@ -106,8 +166,10 @@ public sealed partial class PetHud
     }
 
     // Project the four lanes from a narrow horizon to the stationary hit line.
-    static float LaneWidth(float z)=>44+46*z;
-    static float LaneX(float z,int lane)=>210+(lane-1.5f)*LaneWidth(z);
+    // Leave a central sightline for the counter. Both halves meet at the hit line.
+    static float Split(float z)=>54*(1-z);
+    static float LaneWidth(float z)=>37+53*z;
+    static float LaneX(float z,int lane)=>210+(lane-1.5f)*LaneWidth(z)+(lane<2?-1:1)*Split(z);
     void Rail(float x,float y,float endX,float endY,float thickness,string color)
     {
         var old=GUI.matrix;
@@ -136,21 +198,38 @@ public sealed partial class PetHud
             Text("+"+r.Gain.ToString("N0"),132,Rim+5-age*11,65,33,12,"086B68",true);
             GUI.color=old;
         }
-        bool broken=r.Combo==0&&g.Now-r.ComboAt<.36f;
-        bool streak=r.Combo>=20;
-        float pulse=Mathf.Clamp01(1-(g.Now-r.ComboAt)/.2f);
-        Box(202,Rim+7,105,28,broken?"AC345A":streak?"6743B2":"364B87",14);
-        float streakTime=(g.Now-r.MilestoneAt)/.55f;
-        if(streakTime<1&&r.Combo>0){
-            Shine(g,205+100*streakTime,Rim+21,72,29,"FFE593",.76f);
-            for(int k=0;k<6;k++){
-                float f=k%2==0?1:-1;
-                Dot(214+k*16,Rim+21+f*(10+10*streakTime),5*(1-streakTime),"FFDC7D");
+        Text(g.Track.Title,198,Rim+1,118,24,g.Track.Title.Length>8?10:12,Ink,true);
+        Text(TempoLabels[g.Level]+"  ·  "+g.Bpm+" BPM",198,Rim+21,118,17,10,Muted,true);
+        Text("暂停  Ⅱ",317,Rim+3,76,38,14,Ink,true);
+    }
+
+    void DrawCombo(RagStage g,float top,float span)
+    {
+        var r=g.Round;
+        float age=g.Now-r.ComboAt;
+        if(r.Combo==0&&(age>.32f||r.Best==0))return;
+        bool broken=r.Combo==0;
+        float t=Mathf.Clamp01(age/.26f);
+        float spring=Mathf.Exp(-5*t)*Mathf.Cos(10*t);
+        float cy=top+span*.32f-6*spring;
+        float size=Mathf.Min(Mathf.Clamp(span*.145f,32,43),r.Combo>=1000?24:r.Combo>=100?31:43)*(1+.19f*spring);
+        float burst=Mathf.Clamp01((g.Now-r.MilestoneAt)/.48f);
+        string tint=broken?"FF95AF":r.Combo>=20?"FFE292":"9CF7FF";
+        string number=r.Combo.ToString();
+        Shine(g,210,cy,180,104,tint,.17f+.18f*(1-t));
+        Text(number,130,cy-32,160,69,size,"0B112F",true);
+        Text(number,130,cy-35,160,69,size,broken?"FF95AF":r.Combo>=20?"FFF0B0":"FFFFFF",true);
+        Text("C O M B O",145,cy+size*.46f,130,18,9,tint,true);
+        for(int side=-1;side<=1;side+=2){
+            float x=210+side*(24+4*spring);
+            if(r.Combo<100)Dot(x+side*7,cy,4,tint);
+            if(burst<1&&!broken){
+                for(int k=-2;k<=2;k++){
+                    float offset=side*(18+burst*30);
+                    Dot(x+offset,cy+k*(6+14*burst),5*(1-burst),"FFEAB0");
+                }
             }
         }
-        Text("连击",209,Rim+7,37,28,12,streak?"FFE198":"DAE6FF",true);
-        Text(r.Combo.ToString(),245,Rim+6,57,29,17+3*pulse,streak?"FFF0B3":"FFFFFF",true);
-        Text("暂停  Ⅱ",317,Rim+3,76,38,14,Ink,true);
     }
 
     static string Accent(RagGrade grade)
@@ -249,15 +328,27 @@ public sealed partial class PetHud
         Box(39,top-6,342,3,"56618B",2);
         Box(39,top-6,342*progress,3,"6BF0DB",2);
         Dot(39+342*progress,top-4.5f,5,"E0FFFC");
-        for(int i=0;i<5;i++){
-            float from=210+(i-2)*44,to=210+(i-2)*90;
-            if(i==0||i==4)Rail(from,top,to,line,6,"9097FF1A");
-            Rail(from,top,to,line,1,i==0||i==4?"A8B5FF99":"ABC1FF4A");
+        for(int side=-1;side<=1;side+=2)
+        for(int i=0;i<=2;i++){
+            float from=210+side*(Split(0)+i*LaneWidth(0)),to=210+side*i*LaneWidth(1);
+            if(i==2)Rail(from,top,to,line,6,"9097FF1A");
+            Rail(from,top,to,line,1,i==2?"A8B5FF99":"ABC1FF4A");
         }
         for(int i=Mathf.Max(0,Mathf.CeilToInt(g.Beat));i<g.Beat+ahead/(4*g.Song.Step);i++){
             float z=Z(g.Song.At(i*4)),width=LaneWidth(z);
-            Box(210-2*width,top+z*span,4*width,1,"DFEDFF39");
+            Box(210-Split(z)-2*width,top+z*span,2*width,1,"DFEDFF39");
+            Box(210+Split(z),top+z*span,2*width,1,"DFEDFF39");
         }
+        for(int side=-1;side<=1;side+=2){
+            for(int k=0;k<5;k++){
+                float z=Mathf.Repeat(g.Beat*.18f+k*.2f,1);
+                float x=210+side*(Split(z)+2*LaneWidth(z)+6*(1-z));
+                float y=top+z*span;
+                Shine(g,x,y,18,40,side<0?"73EEEA":"BF98FF",.65f);
+                Dot(x,y,2+2*z,"E0E5FF");
+            }
+        }
+        DrawCombo(g,top,span);
         for(int lane=0;lane<4;lane++)DrawKey(g,lane,top,line);
         int last=round.First;
         while(last<round.Notes.Count&&round.Notes[last].time<=g.Now+ahead)last++;
@@ -277,8 +368,13 @@ public sealed partial class PetHud
             }
             Shine(g,x,y,width*1.35f,36,color,.43f);
             Box(x-width/2,y-3,width,12,"090E29AA",6);
-            Box(x-width/2,y-6,width,12,color,5);
-            Box(x-width*.45f,y-5,width*.9f,3,"FFFFFF94",2);
+            var old=GUI.color;
+            GUI.color=old*C(color);
+            GUI.DrawTexture(R(x-width/2,y-7,width,15),g.NoteSkin);
+            GUI.color=old;
+            Box(x-width*.42f,y-5,width*.84f,2,"FFFFFFA8",1);
+            float glint=Mathf.Repeat(g.Now*1.8f+n.lane*.21f,1);
+            Box(x+width*(glint*.72f-.36f)-3,y-5,6,2,"FFFFFF",1);
             if((n.mask&(n.mask-1))!=0)Dot(x,y,5,"FFFFFF");
             if(n.end>n.time)Box(x-7,y-1,14,3,"38326B9D",2);
         }

@@ -58,7 +58,8 @@ internal static class RagAudio
                 int at=(int)(score.At(n.tick)*Rate);
                 int length=(int)(score.SungTicks(i)*score.Step*Rate*.89);
                 int midi=n.pitch;
-                while(midi<64)midi+=12;
+                while(midi<58)midi+=12;
+                while(midi>87)midi-=12;
                 singer.notes.Clear();
                 singer.notes.Add(new FishSpeech.Note{midi=midi+shift,duration=length*2,vowel=RagScore.Vowel(i)});
                 float[] samples=singer.Render(0,1,0,length*2);

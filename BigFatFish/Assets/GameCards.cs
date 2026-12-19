@@ -269,7 +269,7 @@ public sealed partial class PetHud
             else if(i==2)StarArt(cx,cy,d);
             else PianoArt(cx,cy,d);
             Text(i==0?"五子棋":i==1?"井字棋":i==2?"捉星星":"节奏钢琴",x+14,t+art+8,118,32,17,Ink,true,TextAnchor.MiddleLeft);
-            if(height>=150)Text(i==0?"三档难度 · 连五获胜":i==1?"轮流落子 · 三点一线":i==2?"和我一起接住三颗星":"四轨合奏 · 演艺人",x+14,t+art+35,150,21,12,Muted,false,TextAnchor.MiddleLeft);
+            if(height>=150)Text(i==0?"三档难度 · 连五获胜":i==1?"轮流落子 · 三点一线":i==2?"和我一起接住三颗星":"四轨合奏 · 13 首",x+14,t+art+35,150,21,12,Muted,false,TextAnchor.MiddleLeft);
             CardArrow(x+width-24,t+art+25);
         }
         oy=old;

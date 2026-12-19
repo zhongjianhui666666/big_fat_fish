@@ -9,12 +9,35 @@ public static class RagCheck
     }
     public static void Run()
     {
-        string score=Resources.Load<TextAsset>("Harbor/Entertainer").text;
+        var library=RagTrack.All;
+        Check(library.Length==13,"catalog");
+        foreach(var track in library){
+            foreach(bool practice in new[]{true,false}){
+                var song=track.Load(track.Tempo,practice);
+                Check(song.Piano.Count>song.Melody.Count&&song.Melody.Count>=16,"parts "+track.Id);
+                int end=0;
+                foreach(var k in song.Piano){
+                    Check(k.tick>=0&&k.length>0&&k.pitch>=21&&k.pitch<=108,"note "+track.Id);
+                    end=Math.Max(end,k.tick+k.length);
+                }
+                Check(end<=song.Ticks&&(practice||end==song.Ticks),"duration "+track.Id);
+                for(int level=0;level<3;level++){
+                    var game=new RagRound(song,level);
+                    foreach(var n in game.Notes){
+                        game.Tick(n.time);
+                        Check(game.Press(n.lane,n.time),"play "+track.Id);
+                    }
+                    game.Tick(song.Duration);
+                    Check(game.Score==1000000,"complete "+track.Id);
+                }
+            }
+            Debug.Log("Rag library pass "+track.Id);
+        }
         int masks=0;
         foreach(int bpm in new[]{60,72,144})
         foreach(bool excerpt in new[]{false,true})
         for(int level=0;level<3;level++){
-            var song=new RagScore(score,bpm,excerpt);
+            var song=library[0].Load(bpm,excerpt);
             var round=new RagRound(song,level);
             var last=new float[4];
             int holds=0;

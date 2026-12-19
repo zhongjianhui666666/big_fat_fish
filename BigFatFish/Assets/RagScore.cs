@@ -15,16 +15,17 @@ public sealed class RagScore
     public float Duration=>At(Ticks)+1.35f;
     public float At(int tick)=>Lead+tick*Step;
 
-    public RagScore(string text,int bpm,bool excerpt)
+    public RagScore(string text,int bpm,int ticks)
     {
         Bpm=Math.Min(144,Math.Max(60,bpm));
         Step=15f/Bpm;
-        Ticks=excerpt?158:1214;
+        Ticks=ticks;
         foreach(string line in text.Split('\n')){
             if(string.IsNullOrWhiteSpace(line))continue;
             string[] a=line.Split(' ');
             var k=new Key{tick=int.Parse(a[0]),hand=int.Parse(a[1]),pitch=int.Parse(a[2]),length=int.Parse(a[3])};
             if(k.tick>=Ticks)break;
+            k.length=Math.Min(k.length,Ticks-k.tick);
             Piano.Add(k);
             if(k.hand!=0)continue;
             int last=Melody.Count-1;

@@ -10,6 +10,17 @@ public sealed class RagStage : MonoBehaviour
     public Mode State {get;private set;}
     public int Level=1,Bpm=72;
     public bool Excerpt;
+    internal int LibraryPage=-1;
+    public int TrackIndex {get;private set;}
+    public RagTrack Track=>RagTrack.All[TrackIndex];
+    public void SelectTrack(int index)
+    {
+        if(State!=Mode.Setup)return;
+        LibraryPage=-1;
+        TrackIndex=(index+RagTrack.All.Length)%RagTrack.All.Length;
+        Bpm=Track.Tempo;
+        Error=null;
+    }
     public RagRound Round {get;private set;}
     public RagScore Song {get;private set;}
     public float Now {get;private set;}
@@ -19,6 +30,7 @@ public sealed class RagStage : MonoBehaviour
     static readonly KeyCode[] keys={KeyCode.D,KeyCode.F,KeyCode.J,KeyCode.K};
     AudioSource player,percussion;
     readonly AudioClip[] taps=new AudioClip[4];
+    internal Texture2D NoteSkin {get;private set;}
     internal Texture2D Glow {get;private set;}
     void BuildGlow()
     {
@@ -29,6 +41,15 @@ public sealed class RagStage : MonoBehaviour
             Glow.SetPixel(i,j,new Color(1,1,1,a*a));
         }
         Glow.Apply(false,true);
+        // Reusable beveled keycap, tinted per lane. One upload when the piano opens.
+        NoteSkin=new Texture2D(128,24,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+        for(int x=0;x<128;x++)for(int y=0;y<24;y++){
+            float edge=new Vector2(Mathf.Max(0,Mathf.Abs(x-63.5f)-54),Mathf.Max(0,Mathf.Abs(y-11.5f)-2)).magnitude;
+            float sheen=.86f+.12f*y/24f+.09f*Mathf.Sin((x-y)*.07f);
+            float v=y<4?.62f:edge>8?.73f:y>14?1:sheen;
+            NoteSkin.SetPixel(x,y,new Color(v,v,v,Mathf.Clamp01(10-edge)));
+        }
+        NoteSkin.Apply(false,true);
     }
     void BuildPercussion()
     {
@@ -87,7 +108,7 @@ public sealed class RagStage : MonoBehaviour
     public void ResetSong()
     {
         ReleaseAudio();ClearKeys();
-        State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
+        LibraryPage=-1;State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
         melody=-1;piano=0;resumeUntil=-1;
         for(int i=0;i<2;i++){target[i]=.135f;struck[i]=-10;}
     }
@@ -100,6 +121,7 @@ public sealed class RagStage : MonoBehaviour
     {
         ReleaseAudio();
         if(Glow)Destroy(Glow);
+        if(NoteSkin)Destroy(NoteSkin);
         foreach(var clip in taps)if(clip)Destroy(clip);
         if(!keyboard)return;
         foreach(var f in keyboard.GetComponentsInChildren<MeshFilter>(true))Destroy(f.sharedMesh);
@@ -111,7 +133,7 @@ public sealed class RagStage : MonoBehaviour
     {
         ResetSong();
         try{
-            var song=new RagScore(Resources.Load<TextAsset>("Harbor/Entertainer").text,Bpm,Excerpt);
+            var song=Track.Load(Bpm,Excerpt);
             var bank=Resources.Load<TextAsset>("Harbor/RagPiano").bytes;
             var v=room.Voice;
             var voice=new VoiceSettings{volume=v.volume,enabled=v.enabled,pitch=v.pitch,formant=v.formant,chirp=v.chirp};
@@ -159,7 +181,7 @@ public sealed class RagStage : MonoBehaviour
             try{
                 var data=rendering.GetAwaiter().GetResult();
                 rendering=null;
-                player.clip=AudioClip.Create("The Entertainer",data.Length,1,RagAudio.Rate,false);
+                player.clip=AudioClip.Create(Track.Id,data.Length,1,RagAudio.Rate,false);
                 player.clip.SetData(data,0);player.mute=room.Life.muted;
                 player.Play();
                 State=Mode.Playing;
@@ -172,7 +194,7 @@ public sealed class RagStage : MonoBehaviour
             Round.Tick(Song.Duration);
             State=Mode.Result;
             ReleaseAudio();ClearKeys();
-            if(room.Memory.Recording)room.Life.Note($"和玩家演奏《演艺人》{(Excerpt?"练习段":"全曲")}，{Round.Score} 分，最高 {Round.Best} 连击");
+            if(room.Memory.Recording)room.Life.Note($"和玩家演奏《{Track.Title}》{(Excerpt?"练习段":Track.Edition)}，{Round.Score} 分，最高 {Round.Best} 连击");
             room.Perform(Round.Miss==0?Show.Cheers:Show.Hello);
             return;
         }
