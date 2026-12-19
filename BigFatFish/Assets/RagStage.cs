@@ -10,7 +10,14 @@ public sealed class RagStage : MonoBehaviour
     public Mode State {get;private set;}
     public int Level=1,Bpm=72;
     public bool Excerpt;
+    internal const int TracksPerPage=4;
     internal int LibraryPage=-1;
+    internal Texture2D Covers {get;private set;}
+    internal void ShowLibrary()
+    {
+        ResetSong();
+        LibraryPage=TrackIndex/TracksPerPage;
+    }
     public int TrackIndex {get;private set;}
     public RagTrack Track=>RagTrack.All[TrackIndex];
     public void SelectTrack(int index)
@@ -90,9 +97,10 @@ public sealed class RagStage : MonoBehaviour
             BuildPiano(room.surface);
             BuildPercussion();
             BuildGlow();
+            Covers=Resources.Load<Texture2D>("Harbor/RagCovers");
         }
         keyboard.gameObject.SetActive(true);
-        ResetSong();
+        ShowLibrary();
     }
     void ReleaseAudio()
     {
@@ -131,6 +139,7 @@ public sealed class RagStage : MonoBehaviour
     void OnApplicationFocus(bool focus){if(!focus)PauseSong();}
     public void StartSong()
     {
+        if(LibraryPage>=0)return;
         ResetSong();
         try{
             var song=Track.Load(Bpm,Excerpt);

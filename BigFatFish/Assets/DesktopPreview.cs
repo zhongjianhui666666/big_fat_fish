@@ -624,11 +624,17 @@ public class DesktopPreview : MonoBehaviour
             Button(210,45,PetHud.Panel.Games);
             yield return PickGame(3,PetHud.Panel.Rhythm);
             var g=room.Hud.MusicGame;
-            if(!g||!g.Visible){Application.Quit(1);yield break;}
+            if(!g||!g.Visible||!g.Covers||g.LibraryPage!=0){Application.Quit(1);yield break;}
+            room.Hud.Click(room.Hud.TrackCenter(1));
+            if(g.LibraryPage>=0||g.TrackIndex!=1)errors++;
             g.StartSong();
+            room.Hud.Back();
+            if(!g.Visible||g.LibraryPage!=0||g.Song!=null)errors++;
             room.Hud.Back();
             if(g.Visible||g.Song!=null)errors++;
             yield return PickGame(3,PetHud.Panel.Rhythm);
+            room.Hud.Click(room.Hud.TrackCenter(0));
+            if(g.TrackIndex!=0||g.LibraryPage>=0){Application.Quit(1);yield break;}
             g.Bpm=144;g.Level=2;g.Excerpt=true;g.StartSong();
             float deadline=Time.unscaledTime+40;
             bool paused=false,jumped=false;
@@ -654,6 +660,8 @@ public class DesktopPreview : MonoBehaviour
             }
             if(!paused||!jumped||g.State!=RagStage.Mode.Result||g.Round.Resolved!=g.Round.Notes.Count||g.Round.Score<800000)errors++;
             Debug.Log($"Rhythm {g.State} paused {paused} jump {jumped} score {g.Round?.Score}");
+            room.Hud.Back();
+            if(g.LibraryPage!=0)errors++;
             room.Hud.Back();
             if(g.Visible||room.Hud.Current!=PetHud.Panel.Games)errors++;
             Debug.Log("Rhythm checks failed: "+errors);
