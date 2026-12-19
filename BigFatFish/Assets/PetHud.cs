@@ -105,6 +105,7 @@ public sealed partial class PetHud
     public void Close()=>Open(Panel.Closed);
     public void Back()
     {
+        if(drawerOpen){CloseTopics();return;}
         if(Current==Panel.Board||Current==Panel.Gomoku)Open(Panel.Games);
         else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory||Current==Panel.Voice)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);

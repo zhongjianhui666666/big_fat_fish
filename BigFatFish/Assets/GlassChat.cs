@@ -85,7 +85,7 @@ public sealed partial class PetHud
     {
         float y=Rim;
         var e=Event.current;
-        bool chatInput=Current==Panel.Chat&&pageOffset==0&&!sideways&&!closing;
+        bool chatInput=!drawerOpen&&drawer==0&&Current==Panel.Chat&&pageOffset==0&&!sideways&&!closing;
         if(chatInput&&!grabbing&&e.type==EventType.ScrollWheel){
             chatScroll=Mathf.Clamp(chatScroll-e.delta.y*11,0,limit);e.Use();
         }
@@ -109,6 +109,7 @@ public sealed partial class PetHud
             if(height>1)DrawGlassPages(y,height);
             if(inHeader&&travel==1)Portrait(40,y+18,26,1);
             FlyingFace();
+            if(Current==Panel.Chat&&drawer>0)TopicsPanel(null);
         }
         if(chatInput&&Slide>.98f&&!room.Waiting){
             if(composer==null){
@@ -130,11 +131,11 @@ public sealed partial class PetHud
         if(height>36){
             Box(35,y+35,350,.7f,"748BB644");
             Dot(39,y+18,7,room.Connected?Teal:"EEA35C");
-            Text("大肥鱼",48,y+1,62,34,14,Ink,true);
+            Text("≡ 对话",48,y+1,62,34,13,Ink,true);
             if(!room.Waiting&&room.Memory.recent.Count>ChatPageSize){
                 Text("‹ 更早",112,y+3,71,32,12,"365DA6",historyPage<(room.Memory.recent.Count-1)/ChatPageSize);
                 Text(historyPage>0?"更新 ›":"最新",189,y+3,74,32,12,historyPage>0?"365DA6":Muted,true);
-            }else Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):room.Connected?"DeepSeek Flash":"未连接",112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
+            }else Text(room.Waiting?(Deep?"正在认真思考…":"正在想…"):ChatMemory.Short(room.Memory.Current.title,11),112,y+1,158,34,11,Muted,false,TextAnchor.MiddleLeft);
             if(room.Speaking||room.Memory.recent.Count>0)Text(room.Speaking?"显示全文":"复制回复",272,y,83,36,11,"365DA6",true);
             Text("×",358,y,44,34,20,Ink,true);
         }
@@ -156,7 +157,7 @@ public sealed partial class PetHud
             }
             Box(332,Dock-67,59,40,room.Waiting?"BF6478":"4168C5",15);
             Text(room.Waiting?"停止":"发送",332,Dock-67,59,40,14,"FFFFFF",true);
-            Text(ChatNotice??room.Memory.ArchiveWarning??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送内容、记忆及近况至 DeepSeek，可能计费":"本机输入「记住：…」或「查记忆 关键词」"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
+            Text(ChatNotice??room.Memory.ArchiveWarning??(Photo?"发送将上传图片至 DeepSeek，可能计费":room.Connected?"发送至 DeepSeek · AI 整理记忆可能另计费":"本机输入「记住：…」或「查记忆 关键词」"),20,Dock-27,380,19,10,ChatNotice==null?Muted:"AD3546");
             oy=oldOy;
         }
     }
@@ -316,7 +317,7 @@ public sealed partial class PetHud
             Box(316,y+dy+6,46,22,enabled?"20877D":"8795AF",11);
             Text(enabled?"开":"关",316,y+dy+6,46,22,12,"FFFFFF",true);
         }
-        Toggle(198,settings?"联网引用相关长期记忆":"仅本机使用",optShare);
+        Toggle(198,settings?"联网引用手动笔记":"仅本机使用",optShare);
         Toggle(236,settings?"联网携带最近对话":"置顶 · 每次查询优先参考",optHistory);
         if(settings)Toggle(274,"联网回顾今天的手账",optActivity);
         else Text("仅本机优先于全局联网设置",46,y+275,328,32,12,Muted);
@@ -353,7 +354,7 @@ public sealed partial class PetHud
         }
         if(pending==null){
             Text("JSON 明文文件 · 仅选择可信的备份",42,y+43,336,40,12,Muted);
-            Button($"导出聊天记录  ·  {m.recent.Count} 轮",95);
+            Button($"导出当前对话  ·  {m.recent.Count} 轮",95);
             Button($"导出长期笔记  ·  {m.notes.Count} 条",155);
             Button("选择文件导入",215,true);
         }else{
@@ -367,11 +368,62 @@ public sealed partial class PetHud
         Text(transferStatus??"不含图片、密钥、人设、战绩和游戏存档",41,y+273,338,30,12,Ink);
         Text("仅支持大肥鱼备份 · 单文件 64 MB 以内",41,y+302,338,29,11,Muted);
     }
+    bool profileTab,clearRecap;
+    int recapPage;
+    void RecapPanel(Vector2? pos)
+    {
+        float y=MemoryTop;
+        var m=room.Memory;
+        bool Hit(float x,float top,float width,float height)=>pos.HasValue&&R(x,y+top,width,height).Contains(pos.Value);
+        string value=profileTab?m.Profile:m.Current.summary;
+        if(string.IsNullOrWhiteSpace(value))value=profileTab?"还没有长期记忆。聊到你的喜好、习惯或长期计划时，AI 会自动判断哪些值得保留。":"当前对话还没有摘要。联网聊天后自动生成，也可以点下方的「立即整理」。";
+        const int count=120;
+        int pages=(value.Length+count-1)/count;
+        recapPage=Mathf.Clamp(recapPage,0,pages-1);
+        if(pos.HasValue){
+            if(Hit(40,0,80,46)){memoryMode=0;return;}
+            if(Hit(268,0,110,46))m.SetAI(!m.AutoAI);
+            if(Hit(43,46,334,37)){profileTab=pos.Value.x<ox+210*unit;recapPage=0;}
+            if(Hit(44,251,98,36))recapPage--;
+            if(Hit(278,251,98,36))recapPage++;
+            if(Hit(45,342,157,45))room.RecapNow();
+            if(Hit(214,342,161,45)){
+                if(!clearRecap){clearRecap=true;return;}
+                m.ClearAI();
+            }
+            clearRecap=false;return;
+        }
+        Box(-ox/unit,-oy/unit,Screen.width/unit,Screen.height/unit,"18285466");
+        Card(31,y,358,402,22);
+        Text("‹ 返回",40,y,80,46,13,Muted,true);
+        Text("AI 记忆",123,y,141,46,17,Ink,true);
+        Box(268,y+8,105,31,m.AutoAI?"DDF3F0":"EDF1FA",12);
+        Text(m.AutoAI?"自动整理 · 开":"自动整理 · 关",268,y+8,105,31,12,Ink,true);
+        Box(profileTab?43:210,y+46,167,36,"DDEBFF",13);
+        Text("跨对话长期记忆",43,y+46,167,36,13,Ink,profileTab);
+        Text("本对话摘要",210,y+46,167,36,13,Ink,!profileTab);
+        Box(44,y+89,332,161,"EFF5FF",12);
+        var block=value.Replace('\n',' ').Replace('\r',' ');
+        for(int i=0;i<count&&recapPage*count+i<block.Length;i+=20){
+            int at=recapPage*count+i;
+            Text(block.Substring(at,Mathf.Min(20,block.Length-at)),56,y+95+i/20*24,309,24,13,Ink,false,TextAnchor.MiddleLeft);
+        }
+        Text("上一页",44,y+251,98,36,12,Muted);
+        Text($"{recapPage+1} / {pages}",145,y+251,130,36,12,Ink);
+        Text("下一页",278,y+251,98,36,12,Muted);
+        Text(clearRecap?"保留原文，旧对话将停止联网引用":m.Warning??room.RecapStatus??"自动整理会向 DeepSeek 发送对话并额外计费",39,y+285,342,24,11,Muted);
+        Text(m.History?"开启时长期摘要会在其他对话中使用":"近期对话已关闭，AI 整理与引用暂停",39,y+309,342,24,11,Muted);
+        Box(45,y+342,157,45,"426ACA",14);
+        Text("立即整理",45,y+342,157,45,14,"FFFFFF",true);
+        Box(214,y+342,161,45,"FFEAF0",14);
+        Text(clearRecap?"确认清除":"清除全部摘要",214,y+342,161,45,13,"AD3653",true);
+    }
     void MemoryPanel(Vector2? pos)
     {
         var memory=room.Memory;
         float y=(h-430)/2;
         bool Hit(float x,float dy,float width,float height)=>pos.HasValue&&R(x,y+dy,width,height).Contains(pos.Value);
+        if(memoryMode==4){RecapPanel(pos);return;}
         if(memoryMode==3){BackupPanel(pos,y);return;}
         if(memoryMode!=0){MemoryEditor(pos,MemoryTop);return;}
         int total=gameTab?memory.Matches.Count:longTab?memory.notes.Count:memory.recent.Count;
@@ -401,8 +453,9 @@ public sealed partial class PetHud
             if(Hit(150,0,96,44)){memoryMode=3;transferStatus=null;pendingBackup=null;return;}
             if(Hit(252,0,70,44)){BeginMemoryEdit(-1,false);return;}
             if(Hit(325,0,60,45)){Back();return;}
+            if(Hit(294,44,84,38)){memoryMode=4;profileTab=true;clearRecap=false;recapPage=0;return;}
             if(Hit(40,44,340,38)){float x=(pos.Value.x-ox)/unit;
-                gameTab=x>=266;longTab=x>=154&&!gameTab;page=0;confirmClear=false;return;}
+                gameTab=x>=210;longTab=x>=126&&!gameTab;page=0;confirmClear=false;return;}
             if(gameTab&&Hit(43,83,334,37)){
                 if(pos.Value.x<ox+210*unit)memory.GameOptions(!memory.Recording,memory.Rematch);
                 else memory.GameOptions(memory.Recording,!memory.Rematch);
@@ -438,10 +491,11 @@ public sealed partial class PetHud
         Text("导入 / 导出",148,y+7,96,31,12,Ink,true);
         Text("＋ 新增",252,y+6,70,34,13,"4065B3",true);
         Text("×",327,y+3,50,40,23,Muted,true);
-        Box(gameTab?266:longTab?154:43,y+44,111,36,"DDEBFF",13);
-        Text("对话 "+memory.recent.Count,43,y+44,111,36,13,Ink,!longTab&&!gameTab);
-        Text("长期 "+memory.notes.Count,154,y+44,111,36,13,Ink,longTab);
-        Text("棋局 "+memory.Matches.Count,266,y+44,111,36,13,Ink,gameTab);
+        Box(gameTab?210:longTab?126:43,y+44,83,36,"DDEBFF",13);
+        Text("对话 "+memory.recent.Count,43,y+44,83,36,12,Ink,!longTab&&!gameTab);
+        Text("笔记 "+memory.notes.Count,126,y+44,83,36,12,Ink,longTab);
+        Text("棋局 "+memory.Matches.Count,210,y+44,83,36,12,Ink,gameTab);
+        Text("AI 记忆 ›",294,y+44,84,36,13,"416ACA",true);
         if(gameTab){
             void Option(float x,string title,bool on){
                 Box(x,y+85,161,32,on?"DDF3F0":"EFF1F6",11);
@@ -450,7 +504,7 @@ public sealed partial class PetHud
             Option(43,"记录五子棋",memory.Recording);
             Option(216,"开场回忆",memory.Rematch);
         }else{
-            Text(memory.ArchiveWarning??memory.Warning??(longTab?(memory.Share?"按相关性发送 · 仅本机条目除外":"本机保存 · 未开启联网引用"):"文字自动保存在本机 · 退出后可继续"),35,y+81,350,24,11,Muted);
+            Text(memory.ArchiveWarning??memory.Warning??(longTab?(memory.Share?"按相关性发送 · 仅本机条目除外":"手动笔记仅本机 · AI 记忆单独管理"):"文字自动保存在本机 · 退出后可继续"),35,y+81,350,24,11,Muted);
             Text("修改或删除笔记后，旧对话只保留在本机",35,y+101,350,20,10,Muted);
         }
         if(total==0)Text("这里还没有记忆",50,y+157,320,90,15,Muted);

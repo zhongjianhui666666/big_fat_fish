@@ -293,6 +293,23 @@ public class DesktopPreview : MonoBehaviour
             if(ChatMemory.Load(temp).recent.Count!=0)errors++;
             saved.Edit("喜欢提琴");
             if(!restored.Merge(restored.Preview(saved.Export(true)),false)||!restored.notes[0].local)errors++;
+            saved.Add("我的宠物叫豆花","记住啦");
+            saved.Add("（轻轻戳了戳大肥鱼）","不许戳！",null,true);
+            string recapInput=PetDialogue.RecapRequest(saved,out string through,false);
+            const string mockRecap="{\"choices\":[{\"message\":{\"content\":\"{\\\"title\\\":\\\"养宠日常\\\",\\\"summary\\\":\\\"准备买猫玩具\\\",\\\"profile\\\":\\\"宠物叫豆花\\\"}\"}}]}";
+            if(!recapInput.Contains("豆花")||recapInput.Contains("不许戳")||
+                !PetDialogue.ReadRecap(mockRecap,saved,saved.Current.id,saved.Revision,through))errors++;
+            if(!saved.OpenTopic(null)||saved.recent.Count!=0||!Includes("宠物叫豆花")||Includes("准备买猫玩具"))errors++;
+            string second=saved.Current.id;
+            saved.Add("独立话题","收到");
+            saved=ChatMemory.Load(temp);
+            if(saved.Current.id!=second||!Includes("独立话题")||saved.Topics.Count!=2)errors++;
+            if(!saved.OpenTopic("main")||!Includes("准备买猫玩具")||Includes("独立话题")||saved.recent.Count!=2)errors++;
+            int revision=saved.Revision;
+            if(!saved.SetAI(false)||Includes("准备买猫玩具")||PetDialogue.RecapRequest(saved,out _,true)!=null)errors++;
+            if(!saved.SetAI(true)||!saved.DeleteTopic(second)||!saved.ClearAI()||
+               PetDialogue.ReadRecap(mockRecap,saved,"main",revision,through)||Includes("豆花"))errors++;
+            saved.Remove();
             System.IO.File.Delete(temp+".chat.jsonl");
             var match=new GomokuSnapshot{action=GomokuAction.End,outcome=GameOutcome.Loss,moves=31,petBlocks=2};
             var fact=new PetEvent<GomokuSnapshot>(System.Guid.NewGuid(),32,GameActor.Visitor,GameActor.Pet,match);
@@ -433,6 +450,9 @@ public class DesktopPreview : MonoBehaviour
             Click(78,listTop-20);
             room.Memory.Record(fact);
             Click(321,listTop-60);
+            yield return Snap("AiMemory","Idle",.25f);
+            Click(69,editorTop-20);
+            Click(242,listTop-60);
             yield return Snap("Matches","Idle",.25f);
             room.Hud.Close();
             int oldCount=room.Memory.recent.Count;
@@ -597,6 +617,25 @@ public class DesktopPreview : MonoBehaviour
             Swipe(false);
             yield return new WaitForSeconds(.65f);
             VerifyGame(SamePanel(PetHud.Panel.Chat),"swipe right to chat");
+            Swipe(false);
+            yield return new WaitForSeconds(.3f);
+            VerifyGame(room.Hud.TopicsOpen,"right swipe opens conversations");
+            string original=room.Memory.Current.id;
+            void DrawerTap(float dy){
+                var safe=Screen.safeArea;
+                float scale=Mathf.Min(safe.width/420,safe.height/475);
+                var point=new Vector2(safe.center.x-70*scale,room.Hud.EdgePixel-(dy+3)*scale);
+                room.Pointer(point,true);room.Release(point);
+            }
+            DrawerTap(64);
+            VerifyGame(room.Memory.Current.id!=original&&room.Memory.recent.Count==0,"open fresh topic");
+            room.Memory.Add("想学 Blender，先从什么开始？","可以从一个小杯子开始。");
+            yield return new WaitForSeconds(.35f);
+            Swipe(false);
+            yield return Snap("Topics","Idle",.35f);
+            DrawerTap(159);
+            VerifyGame(room.Memory.Current.id==original&&room.Memory.recent.Count==turns,"restore original topic");
+            yield return new WaitForSeconds(.35f);
             Swipe(true);
             yield return new WaitForSeconds(.65f);
             VerifyGame(SamePanel(PetHud.Panel.Games),"swipe left to cards");

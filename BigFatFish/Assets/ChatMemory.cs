@@ -14,6 +14,12 @@ public sealed class ChatMemory
         public bool local,pinned;
     }
     [Serializable] sealed class Legacy { public List<string> notes; }
+    [Serializable] public sealed class Topic
+    {
+        public string id,title,summary,through;
+        public long updated;
+        internal Topic Copy()=>(Topic)MemberwiseClone();
+    }
     [Serializable] sealed class Store
     {
         public int version;
@@ -23,7 +29,9 @@ public sealed class ChatMemory
         public List<MatchRecord> matches;
         public bool stopRecording,muteRematch;
         public long lastRematch;
-        public string epoch;
+        public string epoch,active,profile;
+        public bool noAI;
+        public List<Topic> topics;
     }
     [Serializable] public sealed class Turn
     {
@@ -34,8 +42,14 @@ public sealed class ChatMemory
         public bool local;
     }
     public readonly List<Turn> recent=new List<Turn>();
-    Store data=new Store{version=2,matches=new List<MatchRecord>(),entries=new List<Note>(),persona=DefaultPersona};
+    Store data=new Store{version=2,active="main",topics=new List<Topic>{new Topic{id="main",title="新对话"}},matches=new List<MatchRecord>(),entries=new List<Note>(),persona=DefaultPersona};
     public IReadOnlyList<Note> notes=>data.entries;
+    public IReadOnlyList<Topic> Topics=>data.topics;
+    public Topic Current=>data.topics.Find(t=>t.id==data.active);
+    public string Profile=>data.profile;
+    public bool AutoAI=>!data.noAI;
+    public bool CanSummarize=>AutoAI&&History&&path!=""&&!archiveBlocked;
+    public int Revision {get;private set;}
     public string Persona=>data.persona;
     public bool Share=>data.share;
     public bool History=>!data.noHistory;
@@ -50,11 +64,18 @@ public sealed class ChatMemory
     public static ChatMemory Load(string file)
     {
         var m=new ChatMemory{path=file};
+        m.LoadStore(file);
         m.ReadArchive();
-        if(file==null)return m;
+        m.NameTopic();
+        return m;
+    }
+    void LoadStore(string file)
+    {
+        var m=this;
+        if(file==null)return;
         try{
             if(File.Exists(file+".tmp"))File.Delete(file+".tmp");
-            if(!File.Exists(file))return m;
+            if(!File.Exists(file))return;
             if(new FileInfo(file).Length>1048576)throw new InvalidDataException();
             string json=File.ReadAllText(file);
             if(!json.Contains("\"version\"")){
@@ -78,22 +99,32 @@ public sealed class ChatMemory
                 if(d.matches.Count>MatchLimit)throw new InvalidDataException();
                 foreach(var game in d.matches)
                     if(game==null||!game.Valid()||!ids.Add(game.id))throw new InvalidDataException();
+                if(d.topics==null||d.topics.Count==0){d.topics=m.data.topics;d.active="main";}
+                var keys=new HashSet<string>();
+                foreach(var t in d.topics){
+                    if(t==null||t.id!="main"&&!Guid.TryParseExact(t.id,"N",out _)||!keys.Add(t.id)||
+                       !Valid(t.title,48)||(t.summary??"").Length>1000)throw new InvalidDataException();
+                }
+                if(!keys.Contains(d.active)||(d.profile??"").Length>1200)throw new InvalidDataException();
                 m.data=d;
             }
         }catch(Exception){m.data.entries.Clear();m.Warning="记忆文件异常，已保留原件并停写";m.path="";}
-        return m;
+        return;
     }
     bool Save(Store next)
     {
         if(path==""){Warning="文件异常，暂时无法保存";return false;}
+        if(next.epoch!=data.epoch)ResetAI(next);
         try{
             if(path!=null){
                 string json=JsonUtility.ToJson(next);
+                if(System.Text.Encoding.UTF8.GetByteCount(json)>1048576){Warning="记忆空间不足";return false;}
                 File.WriteAllText(path+".tmp",json);
                 if(File.ReadAllText(path+".tmp")!=json)throw new IOException();
                 if(File.Exists(path))File.Replace(path+".tmp",path,null);
                 else File.Move(path+".tmp",path);
             }
+            if(next.epoch!=data.epoch)Revision++;
             data=next;Warning=null;return true;
         }catch(Exception){
             try{File.Delete(path+".tmp");}catch(IOException){}catch(UnauthorizedAccessException){}
@@ -101,11 +132,13 @@ public sealed class ChatMemory
         }
     }
     Store Copy()=>new Store{version=2,persona=Persona,share=Share,noHistory=!History,noActivity=!Activity,entries=new List<Note>(notes),
+        active=data.active,profile=data.profile,noAI=data.noAI,topics=data.topics.ConvertAll(t=>t.Copy()),
         epoch=data.epoch,matches=new List<MatchRecord>(data.matches),stopRecording=data.stopRecording,muteRematch=data.muteRematch,lastRematch=data.lastRematch};
     public bool Configure(string persona,bool share,bool history,bool activity)
     {
         if(!Valid(persona,320)){Warning="人设不能为空或包含凭据";return false;}
         var next=Copy();
+        Revision++;
         next.persona=persona.Trim();next.share=share;next.noHistory=!history;next.noActivity=!activity;
         return Save(next);
     }
@@ -189,7 +222,84 @@ public sealed class ChatMemory
         return $"记下的最近一局五子棋（{game.day}，{game.Difficulty}），{(game.petFirst?"我":"你")}先下，{game.moves} 手，{game.Result}！"+block;
     }
     // Append complete turns, independent of the small settings snapshot.
-    string Archive=>path+".chat.jsonl";
+    string Archive=>ArchiveFor(data.active);
+    string ArchiveFor(string id)=>path+(id=="main"?"":"."+id)+".chat.jsonl";
+    void NameTopic()
+    {
+        if(recent.Count==0)return;
+        var t=Current;
+        t.updated=recent[recent.Count-1].utc;
+        if(string.IsNullOrEmpty(t.title)||t.title=="新对话")t.title=Short(recent[0].question,16);
+    }
+    public static string Short(string s,int max)
+    {
+        s=(s??"").Replace('\n',' ').Replace('\r',' ').Trim();
+        return s.Length<=max?s:s.Substring(0,char.IsHighSurrogate(s[max-1])?max-1:max)+"…";
+    }
+    readonly Dictionary<string,List<Turn>> volatileTopics=new Dictionary<string,List<Turn>>();
+    void Unload()
+    {
+        foreach(var t in recent)if(t.photo)UnityEngine.Object.Destroy(t.photo);
+        recent.Clear();archiveBlocked=false;ArchiveWarning=null;
+    }
+    public bool OpenTopic(string id)
+    {
+        if(id==data.active)return true;
+        var next=Copy();
+        var topic=next.topics.Find(t=>t.id==id);
+        if(id==null)topic=new Topic{id=Guid.NewGuid().ToString("N"),title="新对话"};
+        if(topic==null)return false;
+        next.topics.Remove(topic);next.topics.Insert(0,topic);next.active=topic.id;
+        if(path==null)volatileTopics[data.active]=new List<Turn>(recent);
+        if(!Save(next))return false;
+        Unload();ReadArchive();NameTopic();return true;
+    }
+    public bool DeleteTopic(string id)
+    {
+        if(!data.topics.Exists(t=>t.id==id)||path=="")return false;
+        bool selected=id==data.active;
+        var next=Copy();
+        next.topics.RemoveAll(t=>t.id==id);
+        if(next.topics.Count==0)next.topics.Add(new Topic{id=Guid.NewGuid().ToString("N"),title="新对话"});
+        if(selected)next.active=next.topics[0].id;
+        next.profile="";
+        if(!Save(next))return false;
+        if(path!=null){
+            try{File.Delete(ArchiveFor(id)+".tmp");File.Delete(ArchiveFor(id));}
+            catch(Exception){Warning="对话已移除，但文件清理失败";}
+        }
+        Revision++;
+        volatileTopics.Remove(id);
+        if(selected){Unload();ReadArchive();NameTopic();}
+        return true;
+    }
+    static void ResetAI(Store next)
+    {
+        next.profile="";
+        foreach(var t in next.topics){t.summary="";t.through="";}
+    }
+    public bool SetAI(bool enabled)
+    {
+        var next=Copy();next.noAI=!enabled;
+        if(!Save(next))return false;
+        Revision++;return true;
+    }
+    public bool ClearAI()
+    {
+        var next=Copy();next.epoch=Guid.NewGuid().ToString("N");
+        return Save(next);
+    }
+    public bool ApplyAI(string id,int revision,string through,string title,string summary,string profile)
+    {
+        if(!CanSummarize||!data.topics.Exists(t=>t.id==id)||revision!=Revision||!Valid(summary,1000)||
+           profile==null||profile.Length>1200||Secret(profile)||string.IsNullOrEmpty(through))return false;
+        var next=Copy();
+        var topic=next.topics.Find(t=>t.id==id);
+        topic.summary=summary;topic.through=through;
+        if(Valid(title,48))topic.title=Short(title.Replace("<","").Replace(">",""),16);
+        next.profile=profile;
+        return Save(next);
+    }
     bool archiveBlocked;
     public string ArchiveWarning {get;private set;}
     public bool Eligible(Turn t)=>path!=""&&!archiveBlocked&&History&&!t.local&&(t.epoch??"")== (data.epoch??"");
@@ -197,7 +307,10 @@ public sealed class ChatMemory
         Valid(t.question,1048576)&&Valid(t.answer,1048576)&&t.utc>0&&t.utc<=253402300799L;
     void ReadArchive()
     {
-        if(path==null)return;
+        if(path==null){
+            if(volatileTopics.TryGetValue(data.active,out var turns))recent.AddRange(turns);
+            return;
+        }
         try{
             if(File.Exists(Archive+".tmp"))File.Delete(Archive+".tmp");
             if(!File.Exists(Archive))return;
@@ -221,7 +334,7 @@ public sealed class ChatMemory
                 if(File.Exists(Archive))File.Replace(Archive+".tmp",Archive,null);
                 else File.Move(Archive+".tmp",Archive);
             }
-            recent.Clear();recent.AddRange(rows);ArchiveWarning=null;return true;
+            recent.Clear();recent.AddRange(rows);NameTopic();ArchiveWarning=null;return true;
         }catch(Exception){ArchiveWarning="无法更新聊天记录";return false;}
     }
     public void Remove(int index=-1)
@@ -235,6 +348,12 @@ public sealed class ChatMemory
             // Later replies can quote the removed turn. Keep readable copies offline.
             rows.Add(i<index?t:new Turn{id=t.id,utc=t.utc,question=t.question,answer=t.answer,photo=t.photo,local=true});
         }
+        var next=Copy();
+        var current=next.topics.Find(t=>t.id==next.active);
+        current.title=rows.Count==0?"新对话":Short(rows[0].question,16);
+        current.summary=current.through=next.profile="";
+        if(!Save(next))return;
+        Revision++;
         if(ReplaceArchive(rows))foreach(var photo in photos)UnityEngine.Object.Destroy(photo);
     }
     public void Add(string q,string a,Texture2D photo=null,bool local=false)
@@ -242,6 +361,7 @@ public sealed class ChatMemory
         var t=new Turn{id=Guid.NewGuid().ToString("N"),utc=PetLife.Now,epoch=data.epoch,question=q,answer=a,photo=photo,local=local};
         if(!ValidTurn(t)){if(photo)UnityEngine.Object.Destroy(photo);return;}
         recent.Add(t);
+        NameTopic();
         if(recent.Count>12){
             var old=recent[recent.Count-13];
             if(old.photo)UnityEngine.Object.Destroy(old.photo);

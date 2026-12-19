@@ -24,3 +24,7 @@
 - 取消 12 轮文字淘汰。在原记忆路径后加 .chat.jsonl 逐轮追加，缩略图只留最近 12 轮内存。启动读取全部文字，主界面每页渲染 24 轮。修改记忆后保留原文，以 epoch 隔离旧轮。单删聊天后，后续轮仅本机可见。备份导入及棋局见[接口](../INTERFACES.md)。
 - 大档启动、合并和删除仍同步进行，受设备内存与空间限制。聊天文件异常时停止写入并保留原件。两份存档间无事务，可能遗漏保存后的最后一局。未做自动画像。
 - Windows Prototype.Windows 构建成功。-petCheck -chatCheck 与 -petCheck -gameCheck 退出 0，日志 build/mem-chat.log、build/mem-game.log。包含 51 轮临时档重载、备份去重、开场冷却和真实棋局终局消费。Android Java 桥通过 API 35 javac 编译。系统文件对话框、真机和真实联网未测。
+
+## 多对话与 AI 记忆
+
+原 .chat.jsonl 归 main，其余按 GUID 分文件。v2 兼容添加 topics、active、profile、noAI。仅载入活跃对话，导入导出也只作用于活跃对话或手动笔记。清除 AI 摘要会轮换 epoch，旧轮保留本机。删对话会重置完整共享画像。

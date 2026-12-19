@@ -5,7 +5,73 @@ public sealed partial class PetHud
     internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku;
     internal bool OnGlass=>GlassTab(Current);
     static bool GlassTab(Panel panel)=>panel==Panel.Chat||panel==Panel.Games||panel==Panel.Gomoku||panel==Panel.Board;
-    float pageOffset,pageVelocity;
+    float pageOffset,pageVelocity,drawer;
+    bool drawerOpen;
+    int topicPage;
+    string removingTopic;
+    readonly System.Collections.Generic.Dictionary<string,string> drafts=new System.Collections.Generic.Dictionary<string,string>();
+    internal bool TopicsOpen=>drawerOpen;
+    void CloseTopics(){drawerOpen=false;drawer=0;removingTopic=null;}
+    void ChangeTopic(string id,bool remove)
+    {
+        var m=room.Memory;
+        string old=m.Current.id;
+        if(room.Waiting){room.CancelChat();FailQuestion("已停止");}
+        drafts[old]=draft;
+        if(!(remove?m.DeleteTopic(id):m.OpenTopic(id))){ChatNotice=m.Warning;CloseTopics();return;}
+        if(remove)drafts.Remove(id);
+        if(m.Current.id!=old){
+            room.FinishVoice(false);ForgetPhoto();question=null;
+            draft=drafts.TryGetValue(m.Current.id,out var kept)?kept:"";
+            chatScroll=0;historyPage=0;showAnswerStart=false;ChatNotice=null;
+            visiblePages.Clear();EvictPages();
+        }
+        removingTopic=null;topicPage=0;drawerOpen=remove;
+    }
+    void TopicsPanel(Vector2? point)
+    {
+        float y=Rim+3,height=Dock-y-9,x=20-314*(1-drawer);
+        if(height<145)return;
+        var m=room.Memory;
+        int size=Mathf.Max(1,(int)((height-135)/49)),max=(m.Topics.Count-1)/size;
+        topicPage=Mathf.Clamp(topicPage,0,max);
+        bool Hit(float left,float top,float width,float high)=>point.HasValue&&R(x+left,y+top,width,high).Contains(point.Value);
+        if(point.HasValue){
+            if(!Hit(0,0,310,height)||Hit(252,0,58,43)){drawerOpen=false;removingTopic=null;return;}
+            if(Hit(12,44,286,40)){ChangeTopic(null,false);return;}
+            if(Hit(12,height-44,90,44))topicPage=Mathf.Max(0,topicPage-1);
+            else if(Hit(205,height-44,90,44))topicPage=Mathf.Min(max,topicPage+1);
+            else for(int i=0;i<size&&i+size*topicPage<m.Topics.Count;i++){
+                var t=m.Topics[i+size*topicPage];
+                if(!Hit(12,89+49*i,286,47))continue;
+                if(Hit(239,89+49*i,59,47)){
+                    if(removingTopic==t.id)ChangeTopic(t.id,true);else removingTopic=t.id;
+                }else ChangeTopic(t.id,false);
+                return;
+            }
+            removingTopic=null;return;
+        }
+        var clip=R(17,y,386,height);
+        GUI.BeginGroup(clip);
+        float sx=ox,sy=oy;ox-=clip.x;oy-=clip.y;
+        Box(17,y,386,height,"18285455",16);
+        Box(x,y,310,height,"F7FAFF",17);
+        Text("我的对话",x+20,y+2,170,40,16,Ink,true,TextAnchor.MiddleLeft);
+        Text("×",x+251,y,53,42,22,Muted);
+        Box(x+12,y+44,286,40,"426ACA",14);
+        Text("＋  新对话",x+12,y+44,286,40,14,"FFFFFF",true);
+        for(int i=0;i<size&&i+size*topicPage<m.Topics.Count;i++){
+            var t=m.Topics[i+size*topicPage];float top=y+89+i*49;
+            bool selected=t==m.Current,confirm=removingTopic==t.id;
+            Box(x+12,top,286,45,confirm?"FFE9EF":selected?"DDEAFF":"ECF1FC",12);
+            Text(confirm?"删除对话并重置共享摘要？":ChatMemory.Short(t.title,14),x+23,top,215,45,13,Ink,selected,TextAnchor.MiddleLeft);
+            Text(confirm?"确认":"删除",x+239,top,58,45,12,confirm?"AD3653":Muted,true);
+        }
+        Text("上一页",x+12,y+height-44,90,43,12,Muted);
+        Text($"{topicPage+1} / {max+1}",x+102,y+height-44,103,43,12,Ink,true);
+        Text("下一页",x+205,y+height-44,90,43,12,Muted);
+        ox=sx;oy=sy;GUI.EndGroup();
+    }
     bool trackingGlass,sideways,vertical;
     Vector2 pressPoint;
     int selectedCard=-1;
@@ -13,7 +79,7 @@ public sealed partial class PetHud
     float PageGoal=>Current==Panel.Chat?0:1;
     void ResetGlassPage(Panel tab)
     {
-        CancelGlassGesture();
+        CloseTopics();CancelGlassGesture();
         pageOffset=tab==Panel.Chat?0:1;
         pageVelocity=0;
     }
@@ -21,7 +87,7 @@ public sealed partial class PetHud
     {
         if(closing||!GlassTab(tab))return;
         CancelGlassGesture();
-        if(Current==tab)return;
+        CloseTopics();if(Current==tab)return;
         if(tab==Panel.Board||tab==Panel.Gomoku){
             liftGoal=0;
             pageOffset=1;
@@ -38,6 +104,7 @@ public sealed partial class PetHud
     }
     void AdvanceGlassPage(float dt)
     {
+        if(!sideways)drawer=Mathf.MoveTowards(drawer,drawerOpen?1:0,dt*6);
         if(sideways||pageOffset==PageGoal)return;
         pageOffset=Mathf.SmoothDamp(pageOffset,PageGoal,ref pageVelocity,.105f,20,dt);
         if(Mathf.Abs(pageOffset-PageGoal)<.002f){pageOffset=PageGoal;pageVelocity=0;}
@@ -83,6 +150,8 @@ public sealed partial class PetHud
         CancelGlassGesture();
         if(closing||Slide<.95f||pageOffset!=PageGoal)return;
         if(Current==Panel.Chat){
+            if(drawerOpen){TopicsPanel(pos);return;}
+            if(R(49,Rim+10,62,25).Contains(pos)){drawerOpen=true;topicPage=0;GUIUtility.keyboardControl=0;return;}
             ChatClick(pos);
             if(!scrolling)return;
         }else{
@@ -105,13 +174,20 @@ public sealed partial class PetHud
             selectedCard=-1;
             if(sideways){scrolling=false;pageVelocity=0;}
         }
-        if(sideways)pageOffset=Mathf.Clamp01(PageGoal-delta.x/386);
+        if(sideways){
+            if(Current==Panel.Chat)drawer=Mathf.Clamp01(delta.x/314);
+            pageOffset=Mathf.Clamp01(PageGoal-delta.x/386);
+        }
         else if(vertical&&Current==Panel.Chat)ScrollChat(screen);
     }
     void EndGlassGesture(Vector2 screen,bool cancel)
     {
         if(!trackingGlass)return;
         if(!cancel)MoveGlass(screen);
+        if(Current==Panel.Chat&&sideways){
+            drawerOpen=!cancel&&drawer>.16f;
+            if(drawerOpen){topicPage=0;GUIUtility.keyboardControl=0;}
+        }
         int card=selectedCard;
         bool change=!cancel&&sideways&&Mathf.Abs(pageOffset-PageGoal)>.15f;
         CancelGlassGesture();

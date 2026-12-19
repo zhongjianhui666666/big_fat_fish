@@ -39,3 +39,7 @@
 
 - ChatMemory.Export(notebook) 分别导出笔记或聊天。Preview(json) 校验并去重，Merge(backup,allowContext) 合并。备份不包含棋局。Digest 按问题匹配更早的用户轮次，再取对应问答节选。
 - FishRoom.Save() 返回本次保存结果，检查模式仅在内存模拟成功。GomokuMatch.Tick 在 FinishGomoku 和保存成功后调用 ChatMemory.Record。TakeOpening 控制开场回忆，ForgetGame 删除记忆，不回写玩法数据。
+
+## 多对话与 AI 记忆
+
+ChatMemory.OpenTopic(id) 切换，传 null 新建。DeleteTopic(id) 移除对话并清空共享摘要。recent 仅代表当前对话。PetDialogue.RecapRequest 选择可用轮次，ReadRecap 验证响应。ApplyAI 按发起时的对话 ID 和 Revision 写回标题、本对话摘要和共享长期记忆。FishRoom.RecapNow 在后台运行，独立于聊天请求。

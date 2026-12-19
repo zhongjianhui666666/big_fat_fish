@@ -42,7 +42,7 @@ public sealed partial class PetHud
         if(closing)return;
         room.FinishVoice(false);room.CancelChat();
         question=null;
-        CancelGlassGesture();
+        CloseTopics();CancelGlassGesture();
         grabbing=scrolling=false;
         liftGoal=0;closing=true;destination=next;afterChat=then;
     }
