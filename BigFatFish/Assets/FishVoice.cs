@@ -95,6 +95,7 @@ public partial class FishRoom
     }
     bool VocalPose(out int shape,out float amount){
         shape=0;amount=0;
+        if(hud!=null&&hud.Current==PetHud.Panel.Rhythm)return hud.MusicGame.Mouth(out shape,out amount);
         if(!Speaking)return false;
         if(beat>=0){
             var n=speech.notes[beat];shape=n.vowel;

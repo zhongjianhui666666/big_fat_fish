@@ -88,6 +88,10 @@ public partial class FishRoom
                 Guide(arm,elbow,hand,point,pole,amount);
             }
             if(AtGlass){
+                if(hud.Current==PetHud.Panel.Rhythm){
+                    hud.MusicGame.Hand(side,out float x,out float y,out float z);
+                    Move(x,y,z,1);return;
+                }
                 float stretch=Mathf.Sin(hud.Flight*Mathf.PI);
                 float reach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,.91f,hud.Lift));
                 Move(.153f+.071f*stretch,.415f+.074f*stretch+.135f*reach,.151f,Mathf.SmoothStep(0,1,hud.Flight*2)*(1-hud.Transfer));

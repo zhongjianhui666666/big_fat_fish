@@ -1,17 +1,28 @@
 # Game · 小游戏
 
-**当前**　2026-12-18，codex/game 在 5c93390 的五子棋基础上，将游戏选择和两款棋的对局接入聊天毛玻璃。上排为五子棋、井字棋，下排为捉星星。
+**当前**　2026-12-19，codex/game 基于 1472cc8。游戏页为两列卡片，上排五子棋、井字棋，下排捉星星、节奏钢琴。
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
-- **在做**　无。本轮已协调 PetHud、FishRoom、GlassChat、ChatFrost、ChatRim、PetInteraction 及 DesktopPreview 游戏测试。后续公共改动仍须按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
+- **已完成**　四轨节奏钢琴《演艺人》。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
+- **在做**　无。
 - **未实现**　其他活动共用事件适配、模型自动旁白、其他游戏的结构化经历、进程退出后恢复棋局。
 - **依赖与协作**　核心、数据、演出、界面。保留 [Noughts](../../BigFatFish/Assets/Noughts.cs) 的 BeginRound、PlaceMark 以及 StartStarGame 和聊天 [play] 语义，参见[调用契约](../INTERFACES.md)。
-- **已知问题**　井字棋须联合 Done 判断 Result。三种游戏结算策略仍独立。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
+- **已知问题**　井字棋须联合 Done 判断 Result。四种游戏结算策略仍独立。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
 - **下一步建议**　主窗口与 AI 窗口确认事件消费和长期记忆边界，再将适配推广至其他活动。
+
+## 节奏钢琴《演艺人》
+
+- 小游戏 → 节奏钢琴 → 练习段或全曲 → 开始合奏。默认普通、72 BPM、全曲。60 至 144 BPM，每次增减 4。D、F、J、K 或多指触控四轨，短条到线时按下，长条按到尾端。空格或右上角暂停，失焦自动暂停，继续后长按有 240 毫秒接回时间。返回卡片会中止演奏。
+- [RagScore](../../BigFatFish/Assets/RagScore.cs) 共用十六分音符时基，取高声部同时发声的最高音生成旋律。练习段 39.5 拍，全曲 303.5 拍。简单、普通、困难全曲分别有 332、506、912 个键，判定窗口分别为 ±160、120、90 毫秒。长按提前松开超出窗口算漏键。简单仅单押，普通和困难加入和弦。每键独立计分，满分 100 万。开启游戏记录时，完成一曲通过 PetLife.Note 留一条手账，不改胜负、连败和解锁。
+- [RagAudio](../../BigFatFish/Assets/RagAudio.cs) 在后台按当前速度混合钢琴与 FishSpeech 元音，随语音音高移调。语音关闭只保留钢琴，全局静音仍可打谱。使用本地[曲谱和采样署名](../../BigFatFish/Assets/StreamingAssets/Entertainer-credits.txt)，不请求网络。运行时按整首生成单声道 PCM，60 BPM 全曲浮点缓冲约 26 MiB，创建 AudioClip 时另有引擎副本。低端机内存和准备时间待实测。
+- [RagStage](../../BigFatFish/Assets/RagStage.cs) 以音频采样位置驱动谱面、琴键、双手和口型。按命中的同一时刻键位组合触发 15 种姿势，四押跳跃。[RagView](../../BigFatFish/Assets/RagView.cs) 复用毛玻璃，演奏时临时隐藏底栏。退出取消准备并释放音频。公共入口沿用游戏页与 FishRoom 更新循环，未修改聊天请求、记忆格式或演出表。
+- Unity 2022.3.62f3c1 独立副本 build/rag。Editor 的 RagCheck.Run 覆盖两种曲长、三档难度和 60、72、144 BPM，验证无同轨重叠、长按早放、空打、满分和全部组合。Play Mode 检查竖屏和短窗口，72 BPM 全曲含准备与尾音约 256.67 秒，导出混音采样均为有限值。
+- Prototype.Windows 通过。Windows 加 -batchmode -petCheck，分别追加 -rhythmCheck、-gameCheck、-voiceCheck、-stageCheck，均退出 0、失败 0。音游专项覆盖准备期间退出、重进、暂停续播、四押、自动输入与结算，144 BPM 困难练习段 100 万分。日志在 build/rag-*.log。不追加专项参数的 -petCheck 也通过。Android 多指和蓝牙音频延迟未实测。
+- RoomCheck.Run 在 RoomCheck.cs 第 150 行 Independent smile and happy eyes 失败，改动前 1472cc8 同条件复现。后续断言未执行。详见 build/rag-room.log 和 build/rag-baseline-room.log，交演出窗口跟进。
 
 ## 游戏卡片与语音
 
-- [GameCards](../../BigFatFish/Assets/GameCards.cs) 与 GlassChat 共用聊天面板。OnGlass 包含全部底栏页面以及 Gomoku、Board。首次进入调用 EnterChat，横滑或点击相邻底栏只移动内容，保留毛玻璃、头像、面板高度和聊天草稿。聊天请求未完成时切到游戏会取消该次请求并还原问题，切回可重新提交。
+- [GameCards](../../BigFatFish/Assets/GameCards.cs) 与 GlassChat 共用聊天面板。OnGlass 包含全部底栏页面以及 Gomoku、Board、Rhythm。首次进入调用 EnterChat，横滑或点击相邻底栏只移动内容，保留毛玻璃、头像、面板高度和聊天草稿。聊天请求未完成时切到游戏会取消该次请求并还原问题，切回可重新提交。
 - 气泡区左滑进入游戏，卡片区右滑回聊天。横向移动超过面板宽度的 15% 后松手换页。拖动上沿继续控制面板高度，竖向滚动或取消手势不启动游戏。同一张卡片按下并松手后，棋类直接复用玻璃、头像和镜头。捉星星通过 Dismiss 收起面板再到电脑前。
 - 两款棋共用 [棋盘布局](../../BigFatFish/Assets/GomokuView.cs) 和底栏。棋盘区域禁用横滑切页，顶部返回游戏卡片。离开对局会结束未完局，放弃不计胜负。五子棋过程台词经 Say → Speak 与 Caption 共用现有语音、口型及采样时钟，关闭对局清理本句。终局台词仍由演出节拍触发。棋局中暂时不应用聊天认真模式的静音，保留用户原有的认真模式选择和全局语音设置。游戏不会额外写聊天记录或发起网络请求。
 - Windows 新增 -petCheck -gameCheck，覆盖两种切换方式、取消手势、毛玻璃与头像复用、五子棋开场配音和静音字幕。既有 -stageCheck 和 -petCheck 通过卡片中心和完整按下、松开流程选择井字棋及捉星星。

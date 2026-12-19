@@ -10,7 +10,7 @@ public sealed partial class PetHud
     readonly Dictionary<string,Color> colors=new Dictionary<string,Color>();
     float unit,w,h,ox,oy;
     int page;
-    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice, Gomoku }
+    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice, Gomoku, Rhythm }
     public Panel Current {get;private set;}
     public bool IsOpen=>Current!=Panel.Closed;
     Panel returnTo;
@@ -18,7 +18,7 @@ public sealed partial class PetHud
     readonly string[] art={"Feed","Chat","Games","Diary","Settings","Pudding","Key","Log","Calm","Angry","Dream","Happy","Hungry"};
     readonly Texture2D[] icons;
     float opened;
-    float Dock=>h-79;
+    float Dock=>h-(Current==Panel.Rhythm&&MusicGame.Live?4:79);
     float Top=>Current==Panel.Journal?(h-410)*.5f:Dock-213;
     string draft="",keyDraft="";
     public bool ChatError;
@@ -82,6 +82,7 @@ public sealed partial class PetHud
     {
         if(OnBoard&&panel!=Current){
             if(Current==Panel.Gomoku){CancelGomokuInput();room.Five.Close();}
+            if(Current==Panel.Rhythm)MusicGame.CloseGame();
             room.LeaveBoard();
         }
         if(Current==Panel.Voice){EndVoiceDrag();room.FinishVoice(false);}
@@ -106,7 +107,7 @@ public sealed partial class PetHud
     public void Back()
     {
         if(drawerOpen){CloseTopics();return;}
-        if(Current==Panel.Board||Current==Panel.Gomoku)Open(Panel.Games);
+        if(OnBoard)Open(Panel.Games);
         else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory||Current==Panel.Voice)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);
         else if(OnGlass)Dismiss();
@@ -130,6 +131,7 @@ public sealed partial class PetHud
                 return true;
             }
         if(Current==Panel.Gomoku){if(pos.y<oy+Dock*unit)GomokuInput(pixel,TouchPhase.Began,-1);return true;}
+        if(Current==Panel.Rhythm){MusicPress(pos,10000);return true;}
         if(Current==Panel.Board){BoardClick(pos);return true;}
         if(OnGlass){BeginGlassGesture(pos);return true;}
         if(Current==Panel.Voice){VoiceClick(pos);return true;}

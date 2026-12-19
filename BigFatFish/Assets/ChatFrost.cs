@@ -98,6 +98,7 @@ public partial class FishRoom
         float t=hud.Flight,step=Mathf.SmoothStep(0,1,t);
         float crouch=Mathf.Sin(hud.Prepare*Mathf.PI);
         float arc=4*t*(1-t);
+        if(hud.Current==PetHud.Panel.Rhythm){anchor+=View.transform.up*scale*.085f;scale*=.72f;}
         var end=anchor-scale*(Vector3.up*.387f+Vector3.back*.127f);
         if(fly>0){
             var point=hud.FlightPoint;
@@ -114,6 +115,7 @@ public partial class FishRoom
         actor.transform.rotation=Quaternion.Slerp(launchRotation,Quaternion.Euler(0,180,0),step)*Quaternion.Euler(8*crouch-7*arc,0,8*arc);
         actor.transform.position=Vector3.Lerp(launch,end,step)+View.transform.up*(arc*.54f-.03f*bounce-.025f*pat)+Vector3.right*(arc*.09f);
 
+        if(hud.Current==PetHud.Panel.Rhythm)hud.MusicGame.Pose(actor.transform);
         FramePortrait();
         float k=1-Mathf.Exp(-Time.deltaTime*9);
         float tip=Waiting?7:Performance==Show.Bashful?-11:Performance==Show.Huffy?12:Performance==Show.Pat?-6:0;

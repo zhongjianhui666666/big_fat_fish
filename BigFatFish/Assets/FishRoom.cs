@@ -193,7 +193,7 @@ public partial class FishRoom : MonoBehaviour
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
-        if(value){hud?.PauseGomoku();Echo?.Stop();Release(Vector2.zero,true);Save();}
+        if(value){hud?.MusicGame?.PauseSong();hud?.PauseGomoku();Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
@@ -410,7 +410,7 @@ public partial class FishRoom : MonoBehaviour
         if(DeskOpen){DeskUpdate();return;}
         RestoreAccents();
         if(Input.GetKeyDown(KeyCode.F2)){
-            if(hud.Current==PetHud.Panel.Gomoku)hud.Back();
+            if(hud.OnBoard)hud.Back();
             OpenDesk();return;
         }
         RemoveOffset();
@@ -427,7 +427,8 @@ public partial class FishRoom : MonoBehaviour
         }
         if(Input.GetKeyDown(KeyCode.Escape)){if(hud.IsOpen)hud.Back();else Application.Quit();}
         if(hud.Current==PetHud.Panel.Gomoku&&Activity!="Idle")hud.Back();
-        if(Input.touchCount>0)
+        if(hud.Current==PetHud.Panel.Rhythm)hud.MusicInput();
+        else if(Input.touchCount>0)
         {
             var t=Input.GetTouch(0);
             if(hud.Current==PetHud.Panel.Gomoku)hud.GomokuInput(t.position,t.phase,t.fingerId);
@@ -442,7 +443,8 @@ public partial class FishRoom : MonoBehaviour
         else if(Input.GetMouseButton(0))Pointer(Input.mousePosition,Input.GetMouseButtonDown(0));
         if(DeskOpen)return;
         if(AtGlass){
-            if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
+            if(hud.Current==PetHud.Panel.Rhythm)hud.MusicGame.Tick();
+            else if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
             else if(hud.Current==PetHud.Panel.Board)BoardTick();
             GlassPose();return;
         }

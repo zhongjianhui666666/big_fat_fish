@@ -1,0 +1,11 @@
+The Entertainer — Scott Joplin (1902)
+Public-domain score typeset by Chris Sawer, The Mutopia Project, Mutopia-2016/11/25-263.
+https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=263
+https://www.mutopiaproject.org/ftp/JoplinS/entertainer/entertainer.mid
+Converted to sixteenth-note events (tick, staff, MIDI pitch, duration). Vocal melody and game chart derived in the game.
+
+Salamander Grand Piano by Alexander Holm, CC BY 3.0
+https://github.com/Tonejs/audio/tree/master/salamander
+https://creativecommons.org/licenses/by/3.0/
+Modified for this game. Selected 21 samples from F#1 to F#6, mixed to mono, trimmed attacks, resampled to 22050 Hz, peak normalized, trimmed and faded to two seconds. Packed as little-endian signed 16-bit PCM, ascending in minor thirds.
+Vocal synthesis uses the project's existing FishSpeech engine. See bibibobo-LICENSE.txt.

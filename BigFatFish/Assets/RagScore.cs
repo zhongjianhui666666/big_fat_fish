@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+
+// All authored times are sixteenths. The audio, chart and performers share this grid.
+public sealed class RagScore
+{
+    public struct Key
+    {
+        public int tick,hand,pitch,length;
+    }
+    public readonly List<Key> Piano=new List<Key>(),Melody=new List<Key>();
+    public readonly int Ticks,Bpm;
+    public readonly float Step;
+    public const float Lead=2.4f;
+    public float Duration=>At(Ticks)+1.35f;
+    public float At(int tick)=>Lead+tick*Step;
+
+    public RagScore(string text,int bpm,bool excerpt)
+    {
+        Bpm=Math.Min(144,Math.Max(60,bpm));
+        Step=15f/Bpm;
+        Ticks=excerpt?158:1214;
+        foreach(string line in text.Split('\n')){
+            if(string.IsNullOrWhiteSpace(line))continue;
+            string[] a=line.Split(' ');
+            var k=new Key{tick=int.Parse(a[0]),hand=int.Parse(a[1]),pitch=int.Parse(a[2]),length=int.Parse(a[3])};
+            if(k.tick>=Ticks)break;
+            Piano.Add(k);
+            if(k.hand!=0)continue;
+            int last=Melody.Count-1;
+            if(last>=0&&Melody[last].tick==k.tick)Melody[last]=k;
+            else Melody.Add(k);
+        }
+        if(Melody.Count==0)throw new ArgumentException("Empty score");
+    }
+    public int SungTicks(int i)
+    {
+        int next=i+1<Melody.Count?Melody[i+1].tick:Ticks;
+        return Math.Min(Melody[i].length,next-Melody[i].tick);
+    }
+    public static int Vowel(int i)=>i%7==0?4:i%3==0?0:2;
+
+    // Reserve lanes through the end of a hold, and leave a release gap before reusing them.
+    public List<RagNote> Chart(int level)
+    {
+        var chart=new List<RagNote>();
+        int[] free=new int[4];
+        int[] pairs={3,12,5,10,9,6},triples={7,14,11,13};
+        int last=-20,accent=0,triple=0,previous=-1;
+        for(int i=0;i<Melody.Count;i++){
+            var k=Melody[i];
+            int tick=k.tick;
+            bool final=i==Melody.Count-1;
+            if(!final&&tick-last<(level==0?3:level==1?2:1))continue;
+            if(!final&&Melody[Melody.Count-1].tick-tick<3)continue;
+            int lane=Math.Max(0,Math.Min(3,(k.pitch-62)/6));
+            if(lane==previous)lane=(lane+(i%2==0?1:3))%4;
+            int mask=1<<lane;
+            if(level>0&&(k.length>=3||tick%16==0)){
+                accent++;
+                if(final||accent%16==0)mask=15;
+                else if(accent%(level==1?7:4)==0)mask=triples[triple++%4];
+                else if(level==2||accent%2==0)mask=pairs[(accent/(level==1?2:1)-1)%6];
+            }
+            if(final&&level>0)mask=15;
+            int available=0;
+            for(int j=0;j<4;j++)if(free[j]<=tick)available|=1<<j;
+            mask&=available;
+            if(mask==0)mask=available&-available;
+            if(mask==0)continue;
+            int tail=Math.Min(tick+k.length,Melody[Melody.Count-1].tick-2);
+            bool hold=!final&&mask!=15&&tail-tick>=3;
+            for(int j=0;j<4;j++){
+                if((mask&(1<<j))==0)continue;
+                float at=At(tick);
+                chart.Add(new RagNote{time=at,end=hold?At(tail):at,lane=j,mask=mask});
+                free[j]=(hold?tail:tick)+2;
+                previous=j;
+                hold=false;
+            }
+            last=tick;
+        }
+        return chart;
+    }
+}
+
+public sealed class RagNote
+{
+    public float time,end;
+    public int lane,mask;
+    public enum State { Waiting,Holding,Hit,Miss }
+    public State state;
+    internal bool perfect;
+}
+
+public sealed class RagRound
+{
+    public readonly List<RagNote> Notes;
+    readonly RagNote[] held=new RagNote[4];
+    public int First {get;private set;}
+    public int Combo,Best,Perfect,Good,Miss,Reaction;
+    public float ReactionAt=-5,FeedbackAt=-5;
+    public string Feedback="";
+    public int Score=>(int)Math.Round((Perfect+Good*.65)*1000000/Notes.Count);
+    public int Resolved=>Perfect+Good+Miss;
+    public readonly float Window;
+    float group=-1;
+    int chord;
+    public RagRound(RagScore score,int level)
+    {
+        Window=level==0?.16f:level==1?.12f:.09f;
+        Notes=score.Chart(level);
+    }
+    public bool Holding(int lane)=>held[lane]!=null;
+    void Finish(RagNote n,bool ok,float now)
+    {
+        n.state=ok?RagNote.State.Hit:RagNote.State.Miss;
+        if(!ok){Miss++;Combo=0;Feedback="MISS";}
+        else{
+            Best=Math.Max(Best,++Combo);
+            if(n.perfect){Perfect++;Feedback="PERFECT";}
+            else{Good++;Feedback="GOOD";}
+        }
+        FeedbackAt=now;
+    }
+    public void Tick(float now)
+    {
+        for(int i=0;i<4;i++)if(held[i]!=null&&now>=held[i].end)Release(i,now);
+        for(int i=First;i<Notes.Count&&Notes[i].time<now-Window;i++)
+            if(Notes[i].state==RagNote.State.Waiting)Finish(Notes[i],false,now);
+        while(First<Notes.Count&&(Notes[First].state==RagNote.State.Hit||Notes[First].state==RagNote.State.Miss))First++;
+    }
+    public bool Press(int lane,float now)
+    {
+        if((uint)lane>=4||held[lane]!=null)return false;
+        Tick(now);
+        for(int i=First;i<Notes.Count&&Notes[i].time<=now+Window;i++){
+            var n=Notes[i];
+            if(n.lane!=lane||n.state!=RagNote.State.Waiting)continue;
+            n.perfect=Math.Abs(n.time-now)<=Window*.48f;
+            if(group!=n.time){group=n.time;chord=0;}
+            chord|=1<<lane;
+            Reaction=chord;ReactionAt=now;
+            if(n.end>n.time){
+                held[lane]=n;n.state=RagNote.State.Holding;
+                Feedback="HOLD";FeedbackAt=now;
+            }else Finish(n,true,now);
+            return true;
+        }
+        return false;
+    }
+    public void Release(int lane,float now)
+    {
+        if((uint)lane>=4||held[lane]==null)return;
+        var n=held[lane];held[lane]=null;
+        Finish(n,now>=n.end-Window,now);
+    }
+}

@@ -1,0 +1,215 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+
+// Owned by the room. PetHud drives input and time once per frame, never from OnGUI.
+public sealed class RagStage : MonoBehaviour
+{
+    public enum Mode { Setup,Loading,Playing,Paused,Result }
+    public Mode State {get;private set;}
+    public int Level=1,Bpm=72;
+    public bool Excerpt;
+    public RagRound Round {get;private set;}
+    public RagScore Song {get;private set;}
+    public float Now {get;private set;}
+    public string Error {get;private set;}
+    public readonly bool[] Down=new bool[4];
+    readonly int[] touches={-1,-1,-1,-1};
+    static readonly KeyCode[] keys={KeyCode.D,KeyCode.F,KeyCode.J,KeyCode.K};
+    AudioSource player;
+    FishRoom room;
+    CancellationTokenSource cancel;
+    Task<float[]> rendering;
+    bool vocal;
+    int melody,piano;
+    float resumeUntil;
+    readonly float[] struck=new float[2],target=new float[2];
+    Transform keyboard;
+    Transform[] lights;
+    public bool Visible=>keyboard&&keyboard.gameObject.activeSelf;
+    public bool Live=>State==Mode.Playing;
+    public float Beat=>Song==null?0:(Now-RagScore.Lead)/(4*Song.Step);
+    public void Open(FishRoom owner)
+    {
+        room=owner;
+        if(!player){
+            player=gameObject.AddComponent<AudioSource>();
+            player.playOnAwake=false;player.spatialBlend=0;player.volume=.85f;
+            BuildPiano(room.surface);
+        }
+        keyboard.gameObject.SetActive(true);
+        ResetSong();
+    }
+    void ReleaseAudio()
+    {
+        if(cancel!=null){cancel.Cancel();cancel.Dispose();cancel=null;}
+        rendering=null;
+        if(player&&player.clip){
+            player.Stop();
+            var clip=player.clip;player.clip=null;Destroy(clip);
+        }
+    }
+    public void ResetSong()
+    {
+        ReleaseAudio();ClearKeys();
+        State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
+        melody=-1;piano=0;resumeUntil=-1;
+        for(int i=0;i<2;i++){target[i]=.135f;struck[i]=-10;}
+    }
+    public void CloseGame()
+    {
+        ResetSong();
+        if(keyboard)keyboard.gameObject.SetActive(false);
+    }
+    void OnDestroy()
+    {
+        ReleaseAudio();
+        if(!keyboard)return;
+        foreach(var f in keyboard.GetComponentsInChildren<MeshFilter>(true))Destroy(f.sharedMesh);
+        Destroy(keyboard.GetComponent<MeshRenderer>().sharedMaterial);
+        Destroy(keyboard.gameObject);
+    }
+    void OnApplicationFocus(bool focus){if(!focus)PauseSong();}
+    public void StartSong()
+    {
+        ResetSong();
+        try{
+            var song=new RagScore(Resources.Load<TextAsset>("Harbor/Entertainer").text,Bpm,Excerpt);
+            var bank=Resources.Load<TextAsset>("Harbor/RagPiano").bytes;
+            var v=room.Voice;
+            var voice=new VoiceSettings{volume=v.volume,enabled=v.enabled,pitch=v.pitch,formant=v.formant,chirp=v.chirp};
+            vocal=voice.enabled&&voice.volume>0;
+            Song=song;Round=new RagRound(song,Level);
+            cancel=new CancellationTokenSource();
+            var token=cancel.Token;
+            State=Mode.Loading;
+            rendering=Task.Run(()=>RagAudio.Render(song,bank,voice,token),token);
+        }catch(Exception e){Failed(e);}
+    }
+    void Failed(Exception e)
+    {
+        Debug.LogException(e);
+        ResetSong();Error="乐曲载入失败，请重试";
+    }
+    void ClearKeys()
+    {
+        for(int i=0;i<4;i++){Down[i]=false;touches[i]=-1;}
+    }
+    public void PauseSong()
+    {
+        if(!Live)return;
+        State=Mode.Paused;
+        player.Pause();ClearKeys();
+    }
+    public void ResumeSong()
+    {
+        if(State!=Mode.Paused)return;
+        State=Mode.Playing;
+        resumeUntil=Now+.24f;
+        player.UnPause();
+    }
+    public void Finger(int id,int lane,bool pressed)
+    {
+        if(!Live)return;
+        if(!pressed){
+            for(int i=0;i<4;i++)if(touches[i]==id)touches[i]=-1;
+        }else if((uint)lane<4&&touches[lane]==-1)touches[lane]=id;
+    }
+    public void Tick()
+    {
+        if(State==Mode.Loading&&rendering.IsCompleted){
+            try{
+                var data=rendering.GetAwaiter().GetResult();
+                rendering=null;
+                player.clip=AudioClip.Create("The Entertainer",data.Length,1,RagAudio.Rate,false);
+                player.clip.SetData(data,0);player.mute=room.Life.muted;
+                player.Play();
+                State=Mode.Playing;
+            }catch(Exception e){Failed(e);return;}
+        }
+        if(!Live)return;
+        player.mute=room.Life.muted;
+        if(!player.isPlaying){
+            if(Now<Song.Duration-.5f){Failed(new InvalidOperationException("Audio stopped"));return;}
+            Round.Tick(Song.Duration);
+            State=Mode.Result;
+            ReleaseAudio();ClearKeys();
+            if(room.Memory.Recording)room.Life.Note($"和玩家演奏《演艺人》{(Excerpt?"练习段":"全曲")}，{Round.Score} 分，最高 {Round.Best} 连击");
+            room.Perform(Round.Miss==0?Show.Cheers:Show.Hello);
+            return;
+        }
+        Now=Mathf.Max(Now,player.timeSamples/(float)RagAudio.Rate);
+        while(melody+1<Song.Melody.Count&&Song.At(Song.Melody[melody+1].tick)<=Now)melody++;
+        while(piano<Song.Piano.Count&&Song.At(Song.Piano[piano].tick)<=Now){
+            var n=Song.Piano[piano++];
+            int h=n.hand;
+            target[h]=Mathf.Clamp(.13f+(h==0?n.pitch-74:49-n.pitch)*.007f,.048f,.234f);
+            struck[h]=Song.At(n.tick);
+        }
+        Round.Tick(Now);
+        for(int i=0;i<4;i++){
+            bool down=Input.GetKey(keys[i])||touches[i]>=0;
+            if(down&&!Down[i])Round.Press(i,Now);
+            if(!down&&Round.Holding(i)&&(Down[i]||Now>resumeUntil))Round.Release(i,Now);
+            Down[i]=down;
+        }
+    }
+    public bool Mouth(out int vowel,out float amount)
+    {
+        vowel=0;amount=0;
+        if(!Live||!vocal||melody<0||room.Life.muted)return false;
+        var n=Song.Melody[melody];
+        float phase=(Now-Song.At(n.tick))/(Song.Step*Song.SungTicks(melody)*.89f);
+        if(phase<0||phase>=1)return false;
+        vowel=RagScore.Vowel(melody);
+        amount=.76f*Mathf.Sin(Mathf.PI*Mathf.Pow(phase,.74f));
+        return true;
+    }
+
+    // Indexed by the four-bit chord. Outer pairs spread, inner pairs tuck, triples sweep.
+    static readonly float[] rolls={0,16,7,20,-7,11,0,15,-16,0,-11,8,-20,-8,-15,0};
+    static readonly float[] bows={0,-3,9,4,9,-8,16,-11,-3,-14,-8,13,4,13,-11,-8};
+    static readonly float[] widths={0,0,0,.035f,0,.04f,-.065f,.05f,0,.083f,.04f,-.035f,.035f,-.035f,.05f,.08f};
+    int Mask=>Live?Round.Reaction:0;
+    float Pulse=>Live?Mathf.Sin(Mathf.PI*Mathf.Clamp01((Now-Round.ReactionAt)/(Mask==15?.43f:.28f))):0;
+    public void Hand(float side,out float x,out float y,out float z)
+    {
+        int hand=side>0?0:1;
+        float press=Live?Mathf.Clamp01(1-(Now-struck[hand])/.18f):0;
+        float hit=(Mask&(side>0?12:3))!=0?Pulse:0;
+        x=Mathf.Clamp(target[hand]+hit*widths[Mask],.04f,.25f);
+        y=.438f-.048f*press+hit*(Mask==15?.17f:.041f);
+        z=.21f+.02f*press-.035f*hit;
+    }
+    public void Pose(Transform actor)
+    {
+        float scale=actor.localScale.x;
+        keyboard.position=actor.position+scale*(Vector3.up*.35f+Vector3.back*.246f);
+        keyboard.localScale=Vector3.one*scale;
+        int mask=Mask;
+        float pulse=Pulse;
+        float jump=mask==15?Mathf.Clamp01((Now-Round.ReactionAt)/.43f):0;
+        float sway=Live?Mathf.Sin(Beat*Mathf.PI):0;
+        actor.position+=scale*(Vector3.up*(.49f*jump*(1-jump)+.009f*sway)-Vector3.right*(rolls[mask]*.002f*pulse));
+        actor.rotation*=Quaternion.Euler(bows[mask]*pulse,rolls[mask]*pulse*.5f,rolls[mask]*pulse+2*sway);
+        for(int i=0;i<4;i++)lights[i].gameObject.SetActive(Down[i]);
+    }
+    void BuildPiano(Shader shader)
+    {
+        var m=new CabinMesh(shader);
+        m.Box("384579",0,-.014f,0,.69f,.085f,.169f,.017f);
+        m.Box("798BE0",0,-.03f,-.082f,.655f,.018f,.012f,.004f);
+        for(int i=0;i<21;i++){
+            float x=(i-10)*.029f;
+            m.Box("FFF9E9",x,.036f,0,.027f,.019f,.132f,.003f);
+            if(i%7!=2&&i%7!=6)m.Box("26305A",x+.0145f,.052f,.022f,.016f,.021f,.082f,.003f);
+        }
+        keyboard=m.Group(room.transform,"Ragtime piano");
+        lights=new Transform[4];
+        for(int i=0;i<4;i++){
+            m.Box(i==0||i==3?"!6FF6DA":"!FFC096",(i-1.5f)*.15f,.047f,-.045f,.142f,.004f,.04f,.001f);
+            lights[i]=m.Group(keyboard,"Key light");
+        }
+    }
+}

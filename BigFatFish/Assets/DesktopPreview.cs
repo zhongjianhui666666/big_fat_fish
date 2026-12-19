@@ -619,6 +619,46 @@ public class DesktopPreview : MonoBehaviour
             while(room.Hud.Current==PetHud.Panel.Games&&Time.unscaledTime<deadline)yield return null;
             if(room.Hud.Current!=expected){Debug.LogError($"Game card {index} opened {room.Hud.Current}");errors++;}
         }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-rhythmCheck")>=0){
+            Application.runInBackground=true;
+            Button(210,45,PetHud.Panel.Games);
+            yield return PickGame(3,PetHud.Panel.Rhythm);
+            var g=room.Hud.MusicGame;
+            if(!g||!g.Visible){Application.Quit(1);yield break;}
+            g.StartSong();
+            room.Hud.Back();
+            if(g.Visible||g.Song!=null)errors++;
+            yield return PickGame(3,PetHud.Panel.Rhythm);
+            g.Bpm=144;g.Level=2;g.Excerpt=true;g.StartSong();
+            float deadline=Time.unscaledTime+40;
+            bool paused=false,jumped=false;
+            while(Time.unscaledTime<deadline&&(g.Live||g.State==RagStage.Mode.Loading)){
+                yield return null;
+                if(!g.Live)continue;
+                if(!paused&&g.Now>1){
+                    g.PauseSong();
+                    float before=g.Now;
+                    yield return new WaitForSecondsRealtime(.3f);
+                    if(g.Now!=before||g.Live)errors++;
+                    g.ResumeSong();paused=true;
+                }
+                jumped|=g.Round.Reaction==15;
+                for(int lane=0;lane<4;lane++){
+                    bool press=g.Round.Holding(lane);
+                    foreach(var n in g.Round.Notes){
+                        if(n.time>g.Now+.035f)break;
+                        if(n.lane==lane&&n.state==RagNote.State.Waiting)press=true;
+                    }
+                    g.Finger(lane,lane,press);
+                }
+            }
+            if(!paused||!jumped||g.State!=RagStage.Mode.Result||g.Round.Resolved!=g.Round.Notes.Count||g.Round.Score<800000)errors++;
+            Debug.Log($"Rhythm {g.State} paused {paused} jump {jumped} score {g.Round?.Score}");
+            room.Hud.Back();
+            if(g.Visible||room.Hud.Current!=PetHud.Panel.Games)errors++;
+            Debug.Log("Rhythm checks failed: "+errors);
+            Application.Quit(errors==0?0:1);yield break;
+        }
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-gameCheck")>=0){
             Application.runInBackground=true;
             void VerifyGame(bool pass,string step){

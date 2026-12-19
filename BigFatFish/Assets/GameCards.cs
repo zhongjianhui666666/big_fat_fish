@@ -2,9 +2,9 @@ using UnityEngine;
 
 public sealed partial class PetHud
 {
-    internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku;
+    internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku||Current==Panel.Rhythm;
     internal bool OnGlass=>GlassTab(Current);
-    static bool GlassTab(Panel panel)=>panel==Panel.Feed||panel==Panel.Chat||panel==Panel.Games||panel==Panel.Diary||panel==Panel.Settings||panel==Panel.Gomoku||panel==Panel.Board;
+    static bool GlassTab(Panel panel)=>panel==Panel.Feed||panel==Panel.Chat||panel==Panel.Games||panel==Panel.Diary||panel==Panel.Settings||panel==Panel.Gomoku||panel==Panel.Board||panel==Panel.Rhythm;
     float pageOffset,pageVelocity,drawer;
     bool drawerOpen;
     int topicPage;
@@ -76,7 +76,7 @@ public sealed partial class PetHud
     Vector2 pressPoint;
     int selectedCard=-1;
     internal bool GlassReady=>!closing&&rise==1&&pageOffset==PageGoal;
-    static int Slot(Panel tab)=>tab==Panel.Board||tab==Panel.Gomoku?1:(int)tab-(int)Panel.Chat;
+    static int Slot(Panel tab)=>tab==Panel.Board||tab==Panel.Gomoku||tab==Panel.Rhythm?1:(int)tab-(int)Panel.Chat;
     float PageGoal=>Slot(Current);
     bool drawerGesture,bookGesture;
     void EnterPage(Panel tab){
@@ -94,7 +94,7 @@ public sealed partial class PetHud
         if(closing||!GlassTab(tab))return;
         CancelGlassGesture();
         CloseTopics();if(Current==tab)return;
-        if(tab==Panel.Board||tab==Panel.Gomoku){
+        if(tab==Panel.Board||tab==Panel.Gomoku||tab==Panel.Rhythm){
             liftGoal=0;
             pageOffset=1;
             pageVelocity=0;
@@ -123,7 +123,7 @@ public sealed partial class PetHud
         GUI.BeginGroup(clip);
         oy-=clip.y;
         ox-=clip.x;
-        if(OnBoard){inHeader=true;DrawBoardPage();}
+        if(OnBoard){inHeader=true;if(Current==Panel.Rhythm)DrawMusic();else DrawBoardPage();}
         else{
             inHeader=true;
             for(int i=-1;i<=3;i++){
@@ -226,10 +226,9 @@ public sealed partial class PetHud
     {
         float space=Dock-8-Rest-36;
         float gap=Mathf.Clamp(space*.035f,7,14);
-        float row=Mathf.Min(224,(space-3*gap)*.59f);
+        float row=Mathf.Min(224,(space-3*gap)*.5f);
         float y=Rest+36+gap;
-        if(index<2)return new Rect(29+index*186,y,176,row);
-        return new Rect(29,y+row+gap,362,Mathf.Min(152,space-row-3*gap));
+        return new Rect(29+(index%2)*186,y+(index/2)*(row+gap),176,row);
     }
     internal Vector2 GameCardCenter(int index)
     {
@@ -239,42 +238,39 @@ public sealed partial class PetHud
     int GameAt(Vector2 pos)
     {
         var local=new Vector2((pos.x-ox)/unit,(pos.y-oy)/unit);
-        for(int i=0;i<3;i++)if(GameCard(i).Contains(local))return i;
+        for(int i=0;i<4;i++)if(GameCard(i).Contains(local))return i;
         return -1;
     }
     void LaunchGame(int index)
     {
-        if(index==0){if(room.OpenGomoku())Open(Panel.Gomoku);}
+        if(index==3){
+            if(!MusicGame)MusicGame=room.gameObject.AddComponent<RagStage>();
+            MusicGame.Open(room);
+            Open(Panel.Rhythm);
+        }
+        else if(index==0){if(room.OpenGomoku())Open(Panel.Gomoku);}
         else if(index==1&&room.BeginRound())Open(Panel.Board);
     }
     void GameCards(float y,int pressed)
     {
         float old=oy;
         oy+=(y-Rest)*unit;
-        for(int i=0;i<3;i++){
+        for(int i=0;i<4;i++){
             Rect card=GameCard(i);
             float x=card.x,t=card.y+(pressed==i?2:0),width=card.width,height=card.height;
             float cx=card.center.x;
             Box(x,t+3,width,height,"37589530",17);
             Box(x,t,width,height,pressed==i?"E9F2FF":"FFFFFFF5",17);
-            if(i<2){
-                float art=height-(height>=150?64:47);
-                Box(x+5,t+5,width-10,art,i==0?"FFEDD1":"E3EDFF",14);
-                float d=Mathf.Min(112,art*.84f);
-                if(i==0)FiveArt(cx,t+5+art/2,d);
-                else ThreeArt(cx,t+5+art/2,d);
-                Text(i==0?"五子棋":"井字棋",x+14,t+art+8,118,32,17,Ink,true,TextAnchor.MiddleLeft);
-                if(height>=150)Text(i==0?"三档难度 · 连五获胜":"轮流落子 · 三点一线",x+14,t+art+35,146,21,12,Muted,false,TextAnchor.MiddleLeft);
-                CardArrow(x+width-24,t+art+25);
-            }else{
-                float a=Mathf.Min(146,height*1.32f);
-                Box(x+5,t+5,a,height-10,"D8F5F3",14);
-                StarArt(x+5+a/2,t+height/2,Mathf.Min(height-16,a*.72f));
-                float left=x+a+19;
-                Text("捉星星",left,t+height/2-25,110,29,17,Ink,true,TextAnchor.MiddleLeft);
-                Text("和我一起接住三颗星",left,t+height/2+3,154,23,12,Muted,false,TextAnchor.MiddleLeft);
-                CardArrow(x+width-24,t+height/2);
-            }
+            float art=height-(height>=150?64:45);
+            Box(x+5,t+5,width-10,art,i==0?"FFEDD1":i==1?"E3EDFF":i==2?"D8F5F3":"EAE2FF",14);
+            float d=Mathf.Min(112,art*.84f),cy=t+5+art/2;
+            if(i==0)FiveArt(cx,cy,d);
+            else if(i==1)ThreeArt(cx,cy,d);
+            else if(i==2)StarArt(cx,cy,d);
+            else PianoArt(cx,cy,d);
+            Text(i==0?"五子棋":i==1?"井字棋":i==2?"捉星星":"节奏钢琴",x+14,t+art+8,118,32,17,Ink,true,TextAnchor.MiddleLeft);
+            if(height>=150)Text(i==0?"三档难度 · 连五获胜":i==1?"轮流落子 · 三点一线":i==2?"和我一起接住三颗星":"四轨合奏 · 演艺人",x+14,t+art+35,150,21,12,Muted,false,TextAnchor.MiddleLeft);
+            CardArrow(x+width-24,t+art+25);
         }
         oy=old;
     }
