@@ -42,8 +42,8 @@
 
 ## 多对话与 AI 记忆
 
-ChatMemory.OpenTopic(id) 切换，传 null 新建。DeleteTopic(id) 移除对话并清空共享摘要。recent 仅代表当前对话。PetDialogue.RecapRequest 选择可用轮次，ReadRecap 验证响应。ApplyAI 按发起时的对话 ID 和 Revision 写回标题、本对话摘要和共享长期记忆。FishRoom.RecapNow 在后台运行，独立于聊天请求。
+ChatMemory.OpenTopic(id) 切换，传 null 新建。DeleteTopic(id) 按来源撤回条目。recent 仅代表当前对话。[MemoryFacts](../BigFatFish/Assets/MemoryFacts.cs) 的 Pending(id,force) 返回含轮次、版本及游标的 Batch。内部接口 PetDialogue.RecapRequest(memory,batch) 与 ReadRecap(json,memory,batch) 配对，ApplyAI 按原对话与游标提交增量。ForgetFact(index) 单条撤回。FishRoom.RecapNow 按对话串行调度。
 
 ## 2026-12-19 毛玻璃导航与分日日记
 
-[FishDiary](../BigFatFish/Assets/FishDiary.cs) 扩展 PetLife.RememberDay、ChatMemory.Pages / Written / WriteLeaf、PetDialogue.DiaryRequest、FishRoom.WriteDiary 和 PetHud 翻页。每次请求固定目标日期，以 Revision 拒绝过期回写。日记不调用 AcceptChat。
+[FishDiary](../BigFatFish/Assets/FishDiary.cs) 扩展 PetLife.RememberDay、ChatMemory.Pages / Written / WriteLeaf、PetDialogue.DiaryRequest、FishRoom.WriteDiary 和 PetHud 翻页。WriteLeaf 接受 quote、events、mood 组成的 JSON，核验材料并在本机组句。每次请求固定目标日期，以 Revision 拒绝过期回写。日记不调用 AcceptChat。

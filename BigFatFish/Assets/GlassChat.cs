@@ -369,18 +369,29 @@ public sealed partial class PetHud
         Text("仅支持大肥鱼备份 · 单文件 64 MB 以内",41,y+302,338,29,11,Muted);
     }
     bool profileTab,clearRecap;
+    string confirmFact;
     int recapPage;
     void RecapPanel(Vector2? pos)
     {
         float y=MemoryTop;
         var m=room.Memory;
         bool Hit(float x,float top,float width,float height)=>pos.HasValue&&R(x,y+top,width,height).Contains(pos.Value);
-        string value=profileTab?m.Profile:m.Current.summary;
-        if(string.IsNullOrWhiteSpace(value))value=profileTab?"还没有长期记忆。聊到你的喜好、习惯或长期计划时，AI 会自动判断哪些值得保留。":"当前对话还没有摘要。联网聊天后自动生成，也可以点下方的「立即整理」。";
         const int count=120;
-        int pages=(value.Length+count-1)/count;
+        int facts=profileTab?m.FactCount:0;
+        string value=profileTab?m.LegacyProfile:m.Current.summary;
+        if(string.IsNullOrWhiteSpace(value)&&facts==0)value=profileTab?"还没有长期记忆。聊到你的喜好、习惯或长期计划时，AI 会自动判断哪些值得保留。":"当前对话还没有摘要。联网聊天后自动生成，也可以点下方的「立即整理」。";
+        int pages=facts+((value??"").Length+count-1)/count;
         recapPage=Mathf.Clamp(recapPage,0,pages-1);
+        bool fact=recapPage<facts;
+        if(fact)value=m.FactPage(recapPage);
+        int offset=fact?0:(recapPage-facts)*count;
         if(pos.HasValue){
+            if(fact&&Hit(252,306,120,34)){
+                if(confirmFact==value){m.ForgetFact(recapPage);confirmFact=null;}
+                else confirmFact=value;
+                clearRecap=false;return;
+            }
+            confirmFact=null;
             if(Hit(40,0,80,46)){memoryMode=0;return;}
             if(Hit(268,0,110,46))m.SetAI(!m.AutoAI);
             if(Hit(43,46,334,37)){profileTab=pos.Value.x<ox+210*unit;recapPage=0;}
@@ -404,15 +415,18 @@ public sealed partial class PetHud
         Text("本对话摘要",210,y+46,167,36,13,Ink,!profileTab);
         Box(44,y+89,332,161,"EFF5FF",12);
         var block=value.Replace('\n',' ').Replace('\r',' ');
-        for(int i=0;i<count&&recapPage*count+i<block.Length;i+=20){
-            int at=recapPage*count+i;
+        for(int i=0;i<count&&offset+i<block.Length;i+=20){
+            int at=offset+i;
             Text(block.Substring(at,Mathf.Min(20,block.Length-at)),56,y+95+i/20*24,309,24,13,Ink,false,TextAnchor.MiddleLeft);
         }
         Text("上一页",44,y+251,98,36,12,Muted);
         Text($"{recapPage+1} / {pages}",145,y+251,130,36,12,Ink);
         Text("下一页",278,y+251,98,36,12,Muted);
         Text(clearRecap?"保留原文，旧对话将停止联网引用":m.Warning??room.RecapStatus??"自动整理会向 DeepSeek 发送对话并额外计费",39,y+285,342,24,11,Muted);
-        Text(m.History?"开启时长期摘要会在其他对话中使用":"近期对话已关闭，AI 整理与引用暂停",39,y+309,342,24,11,Muted);
+        if(fact){
+            Text(m.History&&m.AutoAI?"仅共享属性，原话供本机核对":"整理与引用暂停",45,y+309,206,24,11,Muted);
+            Text(confirmFact==value?"确认忘记？":"忘记这一条",252,y+306,120,34,12,"AD3653",true);
+        }else Text(profileTab&&m.LegacyProfile.Length>0?"旧版摘要仅本机可见":m.History?"开启时长期摘要会在其他对话中使用":"近期对话已关闭，AI 整理与引用暂停",39,y+309,342,24,11,Muted);
         Box(45,y+342,157,45,"426ACA",14);
         Text("立即整理",45,y+342,157,45,14,"FFFFFF",true);
         Box(214,y+342,161,45,"FFEAF0",14);

@@ -260,6 +260,9 @@ public class DesktopPreview : MonoBehaviour
             Application.Quit(errors==0?0:1);yield break;
         }
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-chatCheck")>=0){
+            void ChatFailure([System.Runtime.CompilerServices.CallerLineNumber] int line=0){
+                errors++;Debug.LogError($"Chat check line {line}, panel {room.Hud.Current}, {Screen.width}x{Screen.height}");
+            }
             Application.runInBackground=true;
             var bounds=Screen.safeArea;
             float u=Mathf.Min(bounds.width/420,bounds.height/475);
@@ -273,92 +276,97 @@ public class DesktopPreview : MonoBehaviour
             yield return Snap("Glass","Idle",.85f);
             var temp=System.IO.Path.Combine(Application.temporaryCachePath,"memory-"+System.Guid.NewGuid()+".json");
             var saved=ChatMemory.Load(temp);
-            if(!saved.Edit("蓝莓")||!saved.Edit("鲸鱼")||ChatMemory.Load(temp).notes.Count!=2)errors++;
-            if(!saved.Edit(null,0)||ChatMemory.Load(temp).notes.Count!=1)errors++;
-            if(!saved.Edit(null)||ChatMemory.Load(temp).notes.Count!=0)errors++;
+            if(!saved.Edit("蓝莓")||!saved.Edit("鲸鱼")||ChatMemory.Load(temp).notes.Count!=2)ChatFailure();
+            if(!saved.Edit(null,0)||ChatMemory.Load(temp).notes.Count!=1)ChatFailure();
+            if(!saved.Edit(null)||ChatMemory.Load(temp).notes.Count!=0)ChatFailure();
             System.IO.File.Delete(temp);
             System.IO.File.WriteAllText(temp,"{\"notes\":[\"喜欢蓝莓布丁\"]}");
             saved=ChatMemory.Load(temp);
             bool Includes(string value)=>PetDialogue.Payload("我喜欢什么",room.Life,saved,false).Contains(value);
-            if(saved.notes.Count!=1||Includes("蓝莓布丁"))errors++;
+            if(saved.notes.Count!=1||Includes("蓝莓布丁"))ChatFailure();
             string id=saved.notes[0].id;
-            if(!saved.Configure("用短句回答",true,true,false))errors++;
+            if(!saved.Configure("用短句回答",true,true,false))ChatFailure();
             saved=ChatMemory.Load(temp);
-            if(!Includes("蓝莓布丁")||!Includes("用短句回答")||saved.notes[0].id!=id)errors++;
+            if(!Includes("蓝莓布丁")||!Includes("用短句回答")||saved.notes[0].id!=id)ChatFailure();
             saved.Add("记住蓝莓布丁","蓝莓布丁");
-            if(!saved.Edit("喜欢草莓",0,true)||Includes("蓝莓布丁")||Includes("草莓")||saved.recent.Count!=1)errors++;
-            if(!saved.Edit(null,0)||ChatMemory.Load(temp).notes.Count!=0)errors++;
+            if(!saved.Edit("喜欢草莓",0,true)||Includes("蓝莓布丁")||Includes("草莓")||saved.recent.Count!=1)ChatFailure();
+            if(!saved.Edit(null,0)||ChatMemory.Load(temp).notes.Count!=0)ChatFailure();
             for(int i=0;i<50;i++)saved.Add(i==0?"深海花园":$"问题{i}",new string('鲸',200));
             saved=ChatMemory.Load(temp);
             if(saved.recent.Count!=51||Includes("蓝莓布丁")||!Includes("问题49")||
-                !PetDialogue.Payload("深海花园",room.Life,saved,false).Contains("问：深海花园"))errors++;
+                !PetDialogue.Payload("深海花园",room.Life,saved,false).Contains("问：深海花园"))ChatFailure();
             string exported=saved.Export(false);
             var restored=ChatMemory.Load(null);
             if(!restored.Merge(restored.Preview(exported),true)||restored.recent.Count!=51||
-                restored.Preview(exported).turns.Count!=0||!restored.Eligible(restored.recent[50])||restored.Eligible(restored.recent[0]))errors++;
+                restored.Preview(exported).turns.Count!=0||!restored.Eligible(restored.recent[50])||restored.Eligible(restored.recent[0]))ChatFailure();
             saved.Remove(1);
-            if(ChatMemory.Load(temp).recent.Count!=50)errors++;
+            if(ChatMemory.Load(temp).recent.Count!=50)ChatFailure();
             saved.Remove();
-            if(ChatMemory.Load(temp).recent.Count!=0)errors++;
+            if(ChatMemory.Load(temp).recent.Count!=0)ChatFailure();
             saved.Edit("喜欢提琴");
-            if(!restored.Merge(restored.Preview(saved.Export(true)),false)||!restored.notes[0].local)errors++;
+            if(!restored.Merge(restored.Preview(saved.Export(true)),false)||!restored.notes[0].local)ChatFailure();
             saved.Add("我的宠物叫豆花","记住啦");
             saved.Add("（轻轻戳了戳大肥鱼）","不许戳！",null,true);
-            string recapInput=PetDialogue.RecapRequest(saved,out string through,false);
-            const string mockRecap="{\"choices\":[{\"message\":{\"content\":\"{\\\"title\\\":\\\"养宠日常\\\",\\\"summary\\\":\\\"准备买猫玩具\\\",\\\"profile\\\":\\\"宠物叫豆花\\\"}\"}}]}";
+            var batch=saved.Pending(saved.Current.id,false);
+            string recapInput=PetDialogue.RecapRequest(saved,batch);
+            const string mockRecap="{\"choices\": [{\"message\": {\"content\": \"{\\\"title\\\": \\\"养宠日常\\\", \\\"summary\\\": \\\"准备买猫玩具\\\", \\\"changes\\\": [{\\\"scope\\\": \\\"shared\\\", \\\"key\\\": \\\"宠物\\\", \\\"value\\\": \\\"宠物叫豆花\\\", \\\"row\\\": 1, \\\"op\\\": \\\"set\\\"}]}\"}}]}";
             if(!recapInput.Contains("豆花")||recapInput.Contains("不许戳")||
-                !PetDialogue.ReadRecap(mockRecap,saved,saved.Current.id,saved.Revision,through))errors++;
-            if(!saved.OpenTopic(null)||saved.recent.Count!=0||!Includes("宠物叫豆花")||Includes("准备买猫玩具"))errors++;
+                !PetDialogue.ReadRecap(mockRecap,saved,batch))ChatFailure();
+            if(!saved.OpenTopic(null)||saved.recent.Count!=0||!Includes("宠物叫豆花")||Includes("准备买猫玩具"))ChatFailure();
             string second=saved.Current.id;
             saved.Add("独立话题","收到");
             saved=ChatMemory.Load(temp);
-            if(saved.Current.id!=second||!Includes("独立话题")||saved.Topics.Count!=2)errors++;
-            if(!saved.OpenTopic("main")||!Includes("准备买猫玩具")||Includes("独立话题")||saved.recent.Count!=2)errors++;
-            int revision=saved.Revision;
-            if(!saved.SetAI(false)||Includes("准备买猫玩具")||PetDialogue.RecapRequest(saved,out _,true)!=null)errors++;
-            if(!saved.SetAI(true)||!saved.DeleteTopic(second)||!saved.ClearAI()||
-               PetDialogue.ReadRecap(mockRecap,saved,"main",revision,through)||Includes("豆花"))errors++;
+            if(saved.Current.id!=second||!Includes("独立话题")||saved.Topics.Count!=2)ChatFailure();
+            if(!saved.OpenTopic("main")||!Includes("准备买猫玩具")||Includes("独立话题")||saved.recent.Count!=2)ChatFailure();
+            if(!saved.SetAI(false)||Includes("准备买猫玩具")||saved.Pending(saved.Current.id,true)!=null)ChatFailure();
+            if(!saved.SetAI(true)||!saved.DeleteTopic(second)||!Includes("豆花")||!saved.ForgetFact(0))ChatFailure();
+            saved=ChatMemory.Load(temp);
+            if(Includes("豆花")||saved.FactCount!=0||!saved.ClearAI()||
+               PetDialogue.ReadRecap(mockRecap,saved,batch)||Includes("豆花"))ChatFailure();
             saved.Remove();
             System.IO.File.Delete(temp+".chat.jsonl");
             var match=new GomokuSnapshot{action=GomokuAction.End,outcome=GameOutcome.Loss,moves=31,petBlocks=2};
             var fact=new PetEvent<GomokuSnapshot>(System.Guid.NewGuid(),32,GameActor.Visitor,GameActor.Pet,match);
-            if(!saved.Record(fact)||saved.Record(fact))errors++;
+            if(!saved.Record(fact)||saved.Record(fact))ChatFailure();
             var days=new PetLife{clock=PetLife.Now};
             days.RememberDay("吃了焦糖布丁");
             saved.Add("一起画水母","好呀");
             saved.Add("不应进入日记","仅本机",null,true);
+            if(!saved.Configure(saved.Persona,saved.Share,true,true))ChatFailure();
             var leaf=saved.Pages(days)[0];
             if(!leaf.games.Contains("你赢")||!leaf.Material(true).Contains("水母")||
                 leaf.Material(true).Contains("不应进入")||leaf.Material(true).Contains("五子棋")||
-                leaf.Material(false).Contains("布丁")||!leaf.Local().Contains("布丁"))errors++;
-            if(!saved.WriteLeaf(leaf,"水母和布丁",saved.Revision)||ChatMemory.Load(temp).Written(leaf)!="水母和布丁")errors++;
+                leaf.Material(false).Contains("布丁")||!leaf.Local().Contains("布丁"))ChatFailure();
+            if(saved.WriteLeaf(leaf,"编造",saved.Revision)||saved.WriteLeaf(leaf,"{\"quote\":\"水母\",\"events\":[99]}",saved.Revision)||
+               !saved.WriteLeaf(leaf,"{\"quote\":\"水母\",\"events\":[1]}",saved.Revision)||ChatMemory.Load(temp).Written(leaf)?.Contains("布丁")!=true)ChatFailure();
+            errors+=MemoryChecks.Run();
             int oldRevision=saved.Revision;
             saved.Remove();
-            if(saved.Written(leaf)!=null||saved.WriteLeaf(leaf,"旧日记",oldRevision))errors++;
+            if(saved.Written(leaf)!=null||saved.WriteLeaf(leaf,"旧日记",oldRevision))ChatFailure();
             System.IO.File.Delete(temp+".chat.jsonl");
             saved=ChatMemory.Load(temp);
             if(ChatMemory.IsGameQuery("上次输入的内容是什么")||ChatMemory.IsGameQuery("上次玩了几次")||
-                !ChatMemory.IsGameQuery("上次谁赢了？")||!ChatMemory.IsGameQuery("昨天五子棋谁赢了？"))errors++;
+                !ChatMemory.IsGameQuery("上次谁赢了？")||!ChatMemory.IsGameQuery("昨天五子棋谁赢了？"))ChatFailure();
             string answer=saved.GameAnswer("上局谁赢了",System.DateTime.Today);
             if(!answer.Contains("你赢")||!answer.Contains("2 次")||saved.TakeOpening(PetLife.Now)==null||
-                ChatMemory.Load(temp).TakeOpening(PetLife.Now)!=null)errors++;
-            if(!saved.ForgetGame(0)||ChatMemory.Load(temp).Matches.Count!=0)errors++;
+                ChatMemory.Load(temp).TakeOpening(PetLife.Now)!=null)ChatFailure();
+            if(!saved.ForgetGame(0)||ChatMemory.Load(temp).Matches.Count!=0)ChatFailure();
             System.IO.File.Delete(temp);
             room.SendChat("记住：叫我小岚");
             room.SendChat("你应该叫我什么？");
             if(room.Memory.recent.Count<2||!room.Memory.recent[room.Memory.recent.Count-1].answer.Contains("小岚")||
-                PetDialogue.Payload("你好",room.Life,room.Memory,false).Contains("小岚"))errors++;
+                PetDialogue.Payload("你好",room.Life,room.Memory,false).Contains("小岚"))ChatFailure();
             room.Memory.Edit(null);
             room.Memory.Remove();
             room.Memory.Configure(ChatMemory.DefaultPersona,true,true,true);
             room.Memory.Add("准备好了吗？","随时可以！");
             room.SendChat("记住：我喜欢蓝莓布丁");
-            if(room.Memory.notes.Count!=1||room.Memory.recent.Count!=2)errors++;
+            if(room.Memory.notes.Count!=1||room.Memory.recent.Count!=2)ChatFailure();
             if(film)yield return new WaitForSeconds(1.86f);
             room.AcceptChat("你还记得我喜欢什么吗？",PetDialogue.Intent.Shy,"当然是蓝莓布丁！这次我保证不偷吃。");
             yield return Snap("Chatting","Idle",1.25f);
             Click(173,166);
-            if(!room.Hud.Deep)errors++;
+            if(!room.Hud.Deep)ChatFailure();
             room.AcceptChat("勾股定理怎么用？",PetDialogue.Intent.Speak,@"### 勾股定理
 两边消去 \(2ab\)，得到
 \[a^2+b^2=c^2\]
@@ -377,15 +385,15 @@ public class DesktopPreview : MonoBehaviour
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"circle.png"),png);
             room.Hud.Attach(png);
             Destroy(sample);
-            if(!room.Hud.Photo)errors++;
+            if(!room.Hud.Photo)ChatFailure();
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-pickerCheck")>=0){
                 Click(51,125);
-                if(room.Hud.Photo)errors++;
+                if(room.Hud.Photo)ChatFailure();
                 Click(51,125);
-                if(!room.Hud.Photo||room.Hud.Photo.width!=72)errors++;
+                if(!room.Hud.Photo||room.Hud.Photo.width!=72)ChatFailure();
             }
             string vision=PetDialogue.Payload("只回答图片中图案的形状和颜色。",room.Life,ChatMemory.Load(null),false,room.Hud.Photo);
-            if(!vision.Contains("image_url"))errors++;
+            if(!vision.Contains("image_url"))ChatFailure();
             System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"vision.json"),vision);
             bool replay=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-chatReplay")>=0;
             if(replay){
@@ -394,11 +402,11 @@ public class DesktopPreview : MonoBehaviour
                 yield return Snap("Photo","Idle",film?.8f:.15f);
                 if(PetDialogue.AnswerText(Reply("vision"),false,out var face,out var result))
                     room.AcceptChat("图案是什么形状和颜色？",face,result,room.Hud.Photo);
-                else errors++;
+                else ChatFailure();
                 yield return Snap("PhotoSent","Idle",film?1.5f:.2f);
                 if(PetDialogue.AnswerText(Reply("whale"),false,out face,out result))
                     room.AcceptChat("用 SVG 画一条微笑的小蓝鲸",face,result);
-                else errors++;
+                else ChatFailure();
                 yield return Snap("Whale","Idle",film?1.7f:.4f);
                 Click(173,166);
             }else if(!film){
@@ -406,10 +414,10 @@ public class DesktopPreview : MonoBehaviour
                 room.AcceptChat("这是什么形状？",PetDialogue.Intent.Smile,"红色的圆！",room.Hud.Photo);
                 yield return Snap("PhotoSent","Idle",.15f);
             }else room.Hud.ForgetPhoto();
-            if(ChatSketch.Render("<svg><script/></svg>")!=null)errors++;
+            if(ChatSketch.Render("<svg><script/></svg>")!=null)ChatFailure();
             int before=room.Memory.recent.Count;
             Click(210,bounds.height/u-64);
-            if(room.Memory.recent.Count!=before+1)errors++;
+            if(room.Memory.recent.Count!=before+1)ChatFailure();
             yield return Snap("Poke","Idle",.45f);
             if(film)yield return new WaitForSeconds(.6f);
             float headY=Mathf.Clamp(bounds.height/u*.255f,119,199);
@@ -427,25 +435,25 @@ public class DesktopPreview : MonoBehaviour
             yield return DragRim(true);
             yield return Snap("AvatarFlight","Idle",.09f);
             yield return Snap("Avatar","Idle",.68f);
-            if(room.Hud.Transfer<1||!room.FaceIcon)errors++;
+            if(room.Hud.Transfer<1||!room.FaceIcon)ChatFailure();
             if(film)yield return new WaitForSeconds(.75f);
             yield return DragRim(false);
             yield return Snap("Restored","Idle",.36f);
-            if(room.Hud.Lift>0||room.Hud.Transfer>0)errors++;
+            if(room.Hud.Lift>0||room.Hud.Transfer>0)ChatFailure();
             if(film){
                 Click(379,bounds.height/u-headY-19);
                 yield return Snap("Returning","Idle",.23f);
                 yield return Snap("Returned","Idle",.65f);
-                if(room.AtGlass||room.FaceIcon)errors++;
+                if(room.AtGlass||room.FaceIcon)ChatFailure();
                 EndRecording();Click(133,45);yield return new WaitForSeconds(1.25f);
             }
             var path=System.IO.Path.GetDirectoryName(Application.dataPath);
             foreach(bool deep in new[]{false,true}){
                 var request=PetDialogue.Payload(deep?"13 × 17 等于多少？再说出我喜欢的甜品。":"我喜欢的甜品是什么？",room.Life,room.Memory,deep);
-                if(!request.Contains("蓝莓布丁")||!request.Contains(deep?"enabled":"disabled"))errors++;
+                if(!request.Contains("蓝莓布丁")||!request.Contains(deep?"enabled":"disabled"))ChatFailure();
                 System.IO.File.WriteAllText(System.IO.Path.Combine(path,deep?"deep.json":"light.json"),request);
             }
-            if(!PetDialogue.AnswerText("{\"choices\":[{\"message\":{\"content\":\"[shy] 好吃！\"}}]}",false,out var action,out var value)||value!="好吃！"||action!=PetDialogue.Intent.Shy)errors++;
+            if(!PetDialogue.AnswerText("{\"choices\":[{\"message\":{\"content\":\"[shy] 好吃！\"}}]}",false,out var action,out var value)||value!="好吃！"||action!=PetDialogue.Intent.Shy)ChatFailure();
             room.AcceptChat("做个表格",PetDialogue.Intent.Speak,"## 今日观察\n| 项目 | 数量 |\n|---|---|\n| 蓝莓 | 3 颗 |\n> 偷吃一颗。\n```cs\nint left = 3 - 1;\n```" );
             yield return Snap("Table","Idle",.1f);
             room.AcceptChat("怎么解这道题？",PetDialogue.Intent.Speak,new string('鱼',1250));
@@ -455,7 +463,7 @@ public class DesktopPreview : MonoBehaviour
             yield return DragRim(true);
             yield return Snap("Pinned","Idle",.7f);
             Click(364,45);yield return new WaitForSeconds(1.5f);GlassTile(0,1);
-            if(room.Hud.Current!=PetHud.Panel.Memory)errors++;
+            if(room.Hud.Current!=PetHud.Panel.Memory)ChatFailure();
             yield return Snap("Notes","Idle",.4f);
             float listTop=bounds.height/u*.5f+215;
             float editorTop=bounds.height/u-Mathf.Max(0,(bounds.height/u-481)/2);
@@ -466,7 +474,7 @@ public class DesktopPreview : MonoBehaviour
             yield return Snap("NoteEdit","Idle",.25f);
             Click(140,editorTop-215);
             Click(210,editorTop-365);
-            if(room.Memory.notes.Count!=1||!room.Memory.notes[0].local)errors++;
+            if(room.Memory.notes.Count!=1||!room.Memory.notes[0].local)ChatFailure();
             Click(200,listTop-22);
             yield return Snap("Backup","Idle",.25f);
             Click(78,listTop-20);
@@ -479,9 +487,9 @@ public class DesktopPreview : MonoBehaviour
             room.Hud.Close();
             int oldCount=room.Memory.recent.Count;
             for(int i=0;i<15;i++)room.Memory.Add("a","b");
-            if(room.Memory.recent.Count!=oldCount+15)errors++;
+            if(room.Memory.recent.Count!=oldCount+15)ChatFailure();
             room.Memory.Edit(null);
-            if(room.Memory.notes.Count!=0||room.AtGlass)errors++;
+            if(room.Memory.notes.Count!=0||room.AtGlass)ChatFailure();
             Debug.Log("Chat checks failed: "+errors);Application.Quit(errors);yield break;
         }
         bool acting=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-acting")>=0;

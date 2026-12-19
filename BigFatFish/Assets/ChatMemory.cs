@@ -31,6 +31,8 @@ public sealed partial class ChatMemory
         public long lastRematch;
         public string epoch,active,profile;
         public bool noAI;
+        public List<Fact> facts=new List<Fact>();
+        public List<string> withheld=new List<string>();
         public List<Topic> topics;
         public List<DiaryEntry> diary;
     }
@@ -47,7 +49,8 @@ public sealed partial class ChatMemory
     public IReadOnlyList<Note> notes=>data.entries;
     public IReadOnlyList<Topic> Topics=>data.topics;
     public Topic Current=>data.topics.Find(t=>t.id==data.active);
-    public string Profile=>data.profile;
+    public string Profile=>string.Join("；",data.facts.ConvertAll(x=>x.key+"："+x.value));
+    readonly HashSet<string> withheld=new HashSet<string>();
     public bool AutoAI=>!data.noAI;
     public bool CanSummarize=>AutoAI&&History&&path!=""&&!archiveBlocked;
     public int Revision {get;private set;}
@@ -107,6 +110,15 @@ public sealed partial class ChatMemory
                        !Valid(t.title,48)||(t.summary??"").Length>1000)throw new InvalidDataException();
                 }
                 if(!keys.Contains(d.active)||(d.profile??"").Length>1200)throw new InvalidDataException();
+                d.facts??=new List<Fact>();
+                d.withheld??=new List<string>();
+                var labels=new HashSet<string>();
+                foreach(var x in d.facts)
+                    if(x==null||!keys.Contains(x.topic)||!Guid.TryParseExact(x.turn,"N",out _)||
+                       !Valid(x.key,24)||!labels.Add(x.key)||!Valid(x.value,96)||!Valid(x.quote,240)||!x.quote.Contains(x.value))
+                        throw new InvalidDataException();
+                foreach(var id in d.withheld)if(!Guid.TryParseExact(id,"N",out _))throw new InvalidDataException();
+                withheld.UnionWith(d.withheld);
                 m.data=d;
             }
         }catch(Exception){m.data.entries.Clear();m.Warning="记忆文件异常，已保留原件并停写";m.path="";}
@@ -126,6 +138,7 @@ public sealed partial class ChatMemory
                 else File.Move(path+".tmp",path);
             }
             if(next.epoch!=data.epoch)Revision++;
+            withheld.Clear();withheld.UnionWith(next.withheld);
             data=next;Warning=null;return true;
         }catch(Exception){
             try{File.Delete(path+".tmp");}catch(IOException){}catch(UnauthorizedAccessException){}
@@ -133,6 +146,7 @@ public sealed partial class ChatMemory
         }
     }
     Store Copy()=>new Store{version=2,persona=Persona,share=Share,noHistory=!History,noActivity=!Activity,entries=new List<Note>(notes),
+        facts=new List<Fact>(data.facts),withheld=new List<string>(data.withheld),
         diary=data.diary==null?new List<DiaryEntry>():new List<DiaryEntry>(data.diary),active=data.active,profile=data.profile,noAI=data.noAI,topics=data.topics.ConvertAll(t=>t.Copy()),
         epoch=data.epoch,matches=new List<MatchRecord>(data.matches),stopRecording=data.stopRecording,muteRematch=data.muteRematch,lastRematch=data.lastRematch};
     public bool Configure(string persona,bool share,bool history,bool activity)
@@ -264,8 +278,7 @@ public sealed partial class ChatMemory
         next.topics.RemoveAll(t=>t.id==id);
         if(next.topics.Count==0)next.topics.Add(new Topic{id=Guid.NewGuid().ToString("N"),title="新对话"});
         if(selected)next.active=next.topics[0].id;
-        next.profile="";next.diary.Clear();
-        if(!Save(next))return false;
+        if(!Retract(next,id,null)||!Save(next))return false;
         if(path!=null){
             try{File.Delete(ArchiveFor(id)+".tmp");File.Delete(ArchiveFor(id));}
             catch(Exception){Warning="对话已移除，但文件清理失败";}
@@ -277,7 +290,7 @@ public sealed partial class ChatMemory
     }
     static void ResetAI(Store next)
     {
-        next.profile="";next.diary.Clear();
+        next.profile="";next.facts.Clear();next.withheld.Clear();next.diary.Clear();
         foreach(var t in next.topics){t.summary="";t.through="";}
     }
     public bool SetAI(bool enabled)
@@ -291,20 +304,9 @@ public sealed partial class ChatMemory
         var next=Copy();next.epoch=Guid.NewGuid().ToString("N");
         return Save(next);
     }
-    public bool ApplyAI(string id,int revision,string through,string title,string summary,string profile)
-    {
-        if(!CanSummarize||!data.topics.Exists(t=>t.id==id)||revision!=Revision||!Valid(summary,1000)||
-           profile==null||profile.Length>1200||Secret(profile)||string.IsNullOrEmpty(through))return false;
-        var next=Copy();
-        var topic=next.topics.Find(t=>t.id==id);
-        topic.summary=summary;topic.through=through;
-        if(Valid(title,48))topic.title=Short(title.Replace("<","").Replace(">",""),16);
-        next.profile=profile;
-        return Save(next);
-    }
     bool archiveBlocked;
     public string ArchiveWarning {get;private set;}
-    public bool Eligible(Turn t)=>path!=""&&!archiveBlocked&&History&&!t.local&&(t.epoch??"")== (data.epoch??"");
+    public bool Eligible(Turn t)=>path!=""&&!archiveBlocked&&History&&!withheld.Contains(t.id)&&!t.local&&(t.epoch??"")== (data.epoch??"");
     static bool ValidTurn(Turn t)=>t!=null&&Guid.TryParseExact(t.id,"N",out _)&&
         Valid(t.question,1048576)&&Valid(t.answer,1048576)&&t.utc>0&&t.utc<=253402300799L;
     void ReadArchive()
@@ -353,8 +355,10 @@ public sealed partial class ChatMemory
         var next=Copy();
         var current=next.topics.Find(t=>t.id==next.active);
         current.title=rows.Count==0?"新对话":Short(rows[0].question,16);
-        current.summary=current.through=next.profile="";next.diary.Clear();
-        if(!Save(next))return;
+        current.summary=current.through="";
+        var kept=new HashSet<string>();
+        foreach(var row in rows)if(!row.local)kept.Add(row.id);
+        if(!Retract(next,data.active,kept)||!Save(next))return;
         Revision++;
         if(ReplaceArchive(rows))foreach(var photo in photos)UnityEngine.Object.Destroy(photo);
     }

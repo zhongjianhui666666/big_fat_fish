@@ -64,7 +64,7 @@ public sealed partial class PetHud
             var t=m.Topics[i+size*topicPage];float top=y+89+i*49;
             bool selected=t==m.Current,confirm=removingTopic==t.id;
             Box(x+12,top,286,45,confirm?"FFE9EF":selected?"DDEAFF":"ECF1FC",12);
-            Text(confirm?"删除对话并重置共享摘要？":ChatMemory.Short(t.title,14),x+23,top,215,45,13,Ink,selected,TextAnchor.MiddleLeft);
+            Text(confirm?"删除对话及其记忆？":ChatMemory.Short(t.title,14),x+23,top,215,45,13,Ink,selected,TextAnchor.MiddleLeft);
             Text(confirm?"确认":"删除",x+239,top,58,45,12,confirm?"AD3653":Muted,true);
         }
         Text("上一页",x+12,y+height-44,90,43,12,Muted);
