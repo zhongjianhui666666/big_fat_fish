@@ -13,8 +13,13 @@ Vocal synthesis uses the project's existing FishSpeech engine. See bibibobo-LICE
 Additional piano scores from The Mutopia Project (Public Domain), converted from MIDI to the game's sixteenth-note grid. Ornaments shorter than the grid may be simplified. Timing, chart, vocal part and practice cuts are generated for this game.
 Rondo alla Turca, K.331 III — Wolfgang Amadeus Mozart. Rune Zedeler and Chris Sawer. https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=108
 
-Short thematic adaptations for BigFatFish (new piano accompaniment, simplified rhythms and selected themes from the original compositions):
-Pizzicato-Polka — Johann Strauss II & Josef Strauss
+BigFatFish piano arrangements of public-domain compositions. Game-specific keys, repeats, accompaniment, ornament reductions and fixed tempi. No third-party audio recordings or MIDI files for these four pieces are packaged.
+Pizzicato-Polka — Johann Strauss II & Josef Strauss. Reference: Carl Fischer flute part, including Trio, D.C. and Coda.
+https://imslp.org/wiki/Pizzicato-Polka_(Strauss_Jr.,_Johann)
 Galop infernal from Orphée aux enfers (Can-Can) — Jacques Offenbach
 Flight of the Bumblebee — Nikolai Rimsky-Korsakov
 Hungarian Dance No.5 — Johannes Brahms
+Melody and form references consulted:
+https://www.flutetunes.com/tunes.php?id=69
+https://www.flutetunes.com/tunes.php?id=110
+https://www.flutetunes.com/tunes.php?id=227

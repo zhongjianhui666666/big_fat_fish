@@ -23,6 +23,7 @@ public static class RagCheck
         }
         Check(tile==library.Length,"missing cover");
         foreach(var track in library){
+            Check(track.Ticks>track.Tempo*4&&track.Cut>0&&track.Cut<track.Ticks,"length "+track.Id);
             foreach(int tempo in new[]{60,track.Tempo,144})
             foreach(bool practice in new[]{true,false}){
                 var song=track.Load(tempo,practice);
@@ -33,10 +34,14 @@ public static class RagCheck
                     end=Math.Max(end,k.tick+k.length);
                 }
                 Check(end<=song.Ticks&&(practice||end==song.Ticks),"duration "+track.Id);
+                Check(song.Ticks-song.Melody[song.Melody.Count-1].tick<=16,"silent ending "+track.Id);
                 for(int level=0;level<3;level++){
                     var game=new RagRound(song,level);
+                    float last=RagScore.Lead;
                     var free=new float[4];
                     foreach(var n in game.Notes){
+                        Check(n.time-last<=song.Step*24+.001f,"chart gap "+track.Id);
+                        last=n.time;
                         Check(n.time-free[n.lane]>.19f,"retrigger "+track.Id);
                         free[n.lane]=n.end;
                         game.Tick(n.time);

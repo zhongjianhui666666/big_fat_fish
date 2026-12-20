@@ -42,6 +42,16 @@ public sealed class RagScore
         int next=i+1<Melody.Count?Melody[i+1].tick:Ticks;
         return Math.Min(Melody[i].length,next-Melody[i].tick);
     }
+    // Keep complete runs in one register, including the low G and high G# in the new scores.
+    internal int VocalPitch(int i)
+    {
+        int midi=Melody[i].pitch;
+        if(piece=="Entertainer"||piece=="Turca"){
+            while(midi<58)midi+=12;
+            while(midi>90)midi-=12;
+        }
+        return midi;
+    }
     public static int Vowel(int i)=>i%7==0?4:i%3==0?0:2;
 
     // Reserve lanes through the end of a hold, and leave a release gap before reusing them.
