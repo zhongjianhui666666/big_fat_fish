@@ -79,7 +79,7 @@ public sealed partial class PetHud
     internal void MusicInput()
     {
         Measure();
-        if(MusicGame.State==RagStage.Mode.Setup){
+        if(MusicGame.State==RagStage.Mode.Setup&&!MusicGame.Calibrating){
             int direction=Input.GetKeyDown(KeyCode.LeftArrow)?-1:Input.GetKeyDown(KeyCode.RightArrow)?1:0;
             if(direction!=0){
                 if(MusicGame.LibraryPage>=0)MusicGame.LibraryPage=(MusicGame.LibraryPage+direction+PageCount)%PageCount;
@@ -113,6 +113,11 @@ public sealed partial class PetHud
             if(y<Dock+68&&x>=17.5f&&x<17.5f+5*Step)Click(new Vector2(pos.x,Screen.height-pos.y));
             return;
         }
+        if(g.Calibrating){
+            if(y<Rim+42||Mathf.Abs(y-mid-65)<21)g.Calibrating=false;
+            else if(Mathf.Abs(y-mid)<22)g.AdjustOffset(x<146?g.OffsetMs-10:x>274?g.OffsetMs+10:0);
+            return;
+        }
         if(x>=17&&x<96&&y>=Rim&&y<Rim+42){
             Back();
             return;
@@ -131,7 +136,7 @@ public sealed partial class PetHud
         }
         if(x<34||x>386)return;
         if(g.State==RagStage.Mode.Setup){
-            if(y>=Rim&&y<Rim+42)g.ShowLibrary();
+            if(y>=Rim&&y<Rim+42&&x>=316)g.Calibrating=true;
             else if(Mathf.Abs(y-(TempoY-gap-36))<15&&x<94)g.SelectTrack(g.TrackIndex-1);
             else if(Mathf.Abs(y-(TempoY-gap-36))<15&&x>326)g.SelectTrack(g.TrackIndex+1);
             else if(Mathf.Abs(y-(TempoY-gap))<20)g.Level=Mathf.Clamp((int)((x-34)/118),0,2);
@@ -151,10 +156,21 @@ public sealed partial class PetHud
         var g=MusicGame;
         if(g.Live){DrawHighway(g);return;}
         if(g.LibraryPage>=0){DrawLibrary(g);return;}
+        if(g.Calibrating){
+            BoardHeader("节奏校准");
+            float center=MusicCenter;
+            Text("总是偏晚就加，总是偏早就减",30,center-88,360,32,16,Ink,true);
+            Text("正值让谱面和判定延后  ·  点数字归零",30,center-58,360,26,12,Muted);
+            BoardButton("−10",40,center-21,100);
+            Text(g.OffsetMs+" ms",140,center-21,140,42,19,Ink,true);
+            BoardButton("+10",280,center-21,100);
+            BoardButton("完成",40,center+44,340,true);
+            return;
+        }
         BoardHeader(g.Track.Title);
         if(g.State==RagStage.Mode.Setup){
             Box(323,Rim+6,64,29,"415DC1",14);
-            Text("选曲 ›",323,Rim+6,64,29,14,"FFFFFF",true);
+            Text("校准 ›",323,Rim+6,64,29,14,"FFFFFF",true);
         }
         float mid=MusicCenter,gap=RowGap;
         if(g.State==RagStage.Mode.Loading){
@@ -295,7 +311,7 @@ public sealed partial class PetHud
             return;
         }
         string title=held?"HOLD":hit.grade==RagGrade.Perfect?"PERFECT":hit.grade==RagGrade.Good?"GOOD":"MISS";
-        string sub=held?"按住":hit.grade==RagGrade.Good?(hit.early?"偏早":"偏晚"):hit.grade==RagGrade.Miss?(hit.tail?"松早了":"漏键"):hit.tail?"收尾":"精准";
+        string sub=held?"按住":hit.grade==RagGrade.Good?(hit.early?"早 ":"晚 ")+hit.offset+" ms":hit.grade==RagGrade.Miss?(hit.tail?"松早了":"漏键"):hit.tail?"收尾":"精准";
         Text(title,x-42,line+5+press,84,20,13+Mathf.Clamp01(1-age/.15f)*1.6f,"162247",true);
         Text(sub,x-41,line+23+press,82,16,10,"374261",true);
     }
@@ -351,8 +367,8 @@ public sealed partial class PetHud
         float top=Rim+48,bottom=Dock-16,line=bottom-48,span=line-top;
         float ahead=g.Level==0?2.15f:g.Level==1?1.7f:1.36f;
         float Z(float time){
-            float p=Mathf.Clamp01(1-(time-g.Now)/ahead);
-            return p*(.54f+.46f*p);
+            float p=Mathf.Max(0,1-(time-g.Now)/ahead);
+            return p>1?1+Mathf.Min(.07f,20/span)*(g.Now-time)/round.Window:p;
         }
         DrawPerformance(g);
         Box(25,top-6,370,bottom-top+11,"323D71",16);
@@ -389,7 +405,7 @@ public sealed partial class PetHud
         for(int i=last-1;i>=round.First;i--){
             var n=round.Notes[i];
             if(n.state==RagNote.State.Hit||n.state==RagNote.State.Miss)continue;
-            float z=Z(n.time),x=LaneX(z,n.lane),y=top+z*span,width=LaneWidth(z)*.81f;
+            float z=n.state==RagNote.State.Holding?1:Z(n.time),x=LaneX(Mathf.Min(1,z),n.lane),y=top+z*span,width=LaneWidth(z)*.81f;
             string color=LaneColor[n.lane];
             if(n.end>n.time){
                 float tail=Z(n.end);

@@ -10,7 +10,7 @@ public static class RagCheck
     public static void Run()
     {
         var library=RagTrack.All;
-        Check(library.Length==13,"catalog");
+        Check(library.Length==6,"catalog");
         var covers=Resources.Load<Texture2D>("Harbor/RagSketchbook");
         Check(covers&&covers.width==1024&&covers.height==1024,"SVG cover import");
         var atlas=new System.Xml.XmlDocument{XmlResolver=null};
@@ -23,8 +23,9 @@ public static class RagCheck
         }
         Check(tile==library.Length,"missing cover");
         foreach(var track in library){
+            foreach(int tempo in new[]{60,track.Tempo,144})
             foreach(bool practice in new[]{true,false}){
-                var song=track.Load(track.Tempo,practice);
+                var song=track.Load(tempo,practice);
                 Check(song.Piano.Count>song.Melody.Count&&song.Melody.Count>=16,"parts "+track.Id);
                 int end=0;
                 foreach(var k in song.Piano){
@@ -34,7 +35,10 @@ public static class RagCheck
                 Check(end<=song.Ticks&&(practice||end==song.Ticks),"duration "+track.Id);
                 for(int level=0;level<3;level++){
                     var game=new RagRound(song,level);
+                    var free=new float[4];
                     foreach(var n in game.Notes){
+                        Check(n.time-free[n.lane]>.19f,"retrigger "+track.Id);
+                        free[n.lane]=n.end;
                         game.Tick(n.time);
                         Check(game.Press(n.lane,n.time),"play "+track.Id);
                     }
@@ -44,6 +48,12 @@ public static class RagCheck
             }
             Debug.Log("Rag library pass "+track.Id);
         }
+        var overlap=new RagRound(library[0].Load(144,true),1);
+        overlap.Notes.Clear();
+        overlap.Notes.Add(new RagNote{time=1,end=1,lane=1,mask=2});
+        overlap.Notes.Add(new RagNote{time=1.21f,end=1.21f,lane=1,mask=2});
+        overlap.Press(1,1.12f);
+        Check(overlap.Notes[0].state==RagNote.State.Miss&&overlap.Notes[1].state==RagNote.State.Hit,"nearest overlapping note");
         int masks=0;
         foreach(int bpm in new[]{60,72,144})
         foreach(bool excerpt in new[]{false,true})
@@ -69,7 +79,7 @@ public static class RagCheck
             var first=sample.Notes[0];
             sample.Press(first.lane,first.time-.75f*sample.Window);
             var result=sample.Hits[first.lane];
-            Check(result.grade==RagGrade.Good&&result.early&&sample.Gain==sample.Score&&signals==1,"early feedback");
+            Check(result.grade==RagGrade.Good&&result.early&&result.offset>0&&sample.Gain==sample.Score&&signals==1,"early feedback");
             var late=new RagRound(song,level);
             late.Press(first.lane,first.time+.75f*late.Window);
             Check(late.Hits[first.lane].grade==RagGrade.Good&&!late.Hits[first.lane].early,"late feedback");

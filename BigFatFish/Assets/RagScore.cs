@@ -15,9 +15,12 @@ public sealed class RagScore
     public float Duration=>At(Ticks)+1.35f;
     public float At(int tick)=>Lead+tick*Step;
 
-    public RagScore(string text,int bpm,int ticks)
+    readonly string piece;
+    internal double Articulation=>piece=="Pizz"?.055:piece=="Bee"?.075:piece=="CanCan"?.12:piece=="Turca"?.14:0;
+    public RagScore(string text,int bpm,int ticks,string id="Entertainer")
     {
         Bpm=Math.Min(144,Math.Max(60,bpm));
+        piece=id;
         Step=15f/Bpm;
         Ticks=ticks;
         foreach(string line in text.Split('\n')){
@@ -44,6 +47,7 @@ public sealed class RagScore
     // Reserve lanes through the end of a hold, and leave a release gap before reusing them.
     public List<RagNote> Chart(int level)
     {
+        if(piece!="Entertainer")return RagPatterns.Arrange(this,piece,level);
         var chart=new List<RagNote>();
         int[] free=new int[4];
         int[] pairs={3,12,5,10,9,6},triples={7,14,11,13};
@@ -92,6 +96,7 @@ public sealed class RagNote
     public enum State { Waiting,Holding,Hit,Miss }
     public State state;
     internal bool perfect,early;
+    internal int offset;
 }
 
 public enum RagGrade { None,Hold,Perfect,Good,Miss }
@@ -100,7 +105,7 @@ public struct RagHit
 {
     public RagGrade grade;
     public float at;
-    public int lane,keys;
+    public int lane,keys,offset;
     public bool early,tail;
 }
 
@@ -117,19 +122,20 @@ public sealed class RagRound
     public event Action<RagHit> Judged;
     void Signal(RagNote n,RagGrade grade,float now,bool tail=false)
     {
-        var hit=new RagHit{grade=grade,lane=n.lane,at=now,early=n.early,tail=tail};
+        var hit=new RagHit{grade=grade,lane=n.lane,at=now,early=n.early,tail=tail,offset=n.offset};
         for(int bits=n.mask;bits!=0;bits&=bits-1)hit.keys++;
         Hits[n.lane]=hit;
         Judged?.Invoke(hit);
     }
     public int Score=>(int)Math.Round((Perfect+Good*.65)*1000000/Notes.Count);
     public int Resolved=>Perfect+Good+Miss;
-    public readonly float Window;
+    public readonly float Window,PerfectWindow;
     float group=-1,scoreGroup=-1;
     int chord;
     public RagRound(RagScore score,int level)
     {
-        Window=level==0?.16f:level==1?.12f:.09f;
+        Window=level==0?.145f:level==1?.125f:.105f;
+        PerfectWindow=level==0?.065f:level==1?.054f:.046f;
         Notes=score.Chart(level);
     }
     public bool Holding(int lane)=>held[lane]!=null;
@@ -160,13 +166,27 @@ public sealed class RagRound
     }
     public bool Press(int lane,float now)
     {
-        if((uint)lane>=4||held[lane]!=null)return false;
+        if((uint)lane>=4)return false;
         Tick(now);
+        if(held[lane]!=null)return false;
+        int best=-1;
+        float distance=float.PositiveInfinity;
         for(int i=First;i<Notes.Count&&Notes[i].time<=now+Window;i++){
             var n=Notes[i];
             if(n.lane!=lane||n.state!=RagNote.State.Waiting)continue;
+            float error=Math.Abs(n.time-now);
+            if(error<distance){distance=error;best=i;}
+        }
+        if(best<0)return false;
+        for(int i=First;i<best;i++){
+            var older=Notes[i];
+            if(older.lane==lane&&older.state==RagNote.State.Waiting)Finish(older,false,now);
+        }
+        {
+            var n=Notes[best];
             n.early=now<n.time;
-            n.perfect=Math.Abs(n.time-now)<=Window*.48f;
+            n.offset=(int)Math.Round(1000*distance);
+            n.perfect=distance<=PerfectWindow;
             if(group!=n.time){group=n.time;chord=0;}
             chord|=1<<lane;
             Reaction=chord;ReactionAt=now;
@@ -176,12 +196,13 @@ public sealed class RagRound
             }else Finish(n,true,now);
             return true;
         }
-        return false;
     }
     public void Release(int lane,float now)
     {
         if((uint)lane>=4||held[lane]==null)return;
         var n=held[lane];held[lane]=null;
-        Finish(n,now>=n.end-Window,now);
+        // A very short hold must never score from a tap in the late window.
+        float grace=Math.Min(.095f,(n.end-n.time)*.25f);
+        Finish(n,now>=n.end-grace,now);
     }
 }

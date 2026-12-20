@@ -627,6 +627,9 @@ public class DesktopPreview : MonoBehaviour
             if(!g||!g.Visible||!g.Covers||g.LibraryPage!=0){Application.Quit(1);yield break;}
             room.Hud.Click(room.Hud.TrackCenter(1));
             if(g.LibraryPage>=0||g.TrackIndex!=1)errors++;
+            g.AdjustOffset(250);
+            if(g.OffsetMs!=200)errors++;
+            g.AdjustOffset(0);
             g.StartSong();
             room.Hud.Back();
             if(!g.Visible||g.LibraryPage!=0||g.Song!=null)errors++;

@@ -1,14 +1,22 @@
 # Game · 小游戏
 
-**当前**　2026-12-19，codex/game 手绘矢量封面基于 2f2692f。游戏页为两列卡片，上排五子棋、井字棋，下排捉星星、节奏钢琴。
+**当前**　2026-12-19，codex/game 六曲谱面调整基于 60a5e58。游戏页为两列卡片，上排五子棋、井字棋，下排捉星星、节奏钢琴。
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
-- **已完成**　四轨节奏钢琴，共 13 首。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
+- **已完成**　四轨节奏钢琴，共 6 首。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
 - **在做**　无。
 - **未实现**　其他活动共用事件适配、模型自动旁白、其他游戏的结构化经历、进程退出后恢复棋局。
 - **依赖与协作**　核心、数据、演出、界面。保留 [Noughts](../../BigFatFish/Assets/Noughts.cs) 的 BeginRound、PlaceMark 以及 StartStarGame 和聊天 [play] 语义，参见[调用契约](../INTERFACES.md)。
 - **已知问题**　井字棋须联合 Done 判断 Result。四种游戏结算策略仍独立。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
 - **下一步建议**　主窗口与 AI 窗口确认事件消费和长期记忆边界，再将适配推广至其他活动。
+
+## 六曲谱面与判定
+
+- 验证使用独立副本 build/rag。RagCheck.Run 通过六曲 × 三档速度（60、推荐、144）× 两种曲长 × 三档难度共 108 组回放、同轨间距、窗口重叠、原曲专项。全部混音检查通过，校准页实测 +10 ms 后进入演奏。见 build/retune-mix.log、six-ui2.log。Windows 构建、-petCheck 配合 -rhythmCheck、-gameCheck 均退出 0，失败 0。日志 build/six-build.log、six-rhythm.log 和 six-game.log。尚未真人盲测、Android 实测。
+
+- 《演艺人》沿用原键位。另五首在 [RagPatterns](../../BigFatFish/Assets/RagPatterns.cs) 中按乐句指定指序，数字 1 至 4 分别代表 D、F、J、K。音符时间跟随实际旋律起点，简单与普通按节拍减密。留出同轨重按间隔，结合低音与旋律间歇安排和弦。《野蜂飞舞》用连续轮指，修正开头音区跳变。《拨弦波尔卡》缩短尾音，《康康舞曲》和《匈牙利舞曲》增加低音与八度层次。
+- 参考 [osu!mania 判定窗口](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Mania/Scoring/ManiaHitWindows.cs) 与 [StepMania 按键匹配](https://github.com/stepmania/stepmania/blob/5_1-new/src/Player.cpp)。本项目 PERFECT 分别为 ±65、54、46 ms，GOOD 外沿 ±145、125、105 ms。重叠时选择同轨时间最近的音符，跳过的旧键计漏。尾键允许提前量取 95 ms 与长按长度四分之一的较小值。
+- 计时用音频采样位置约束帧间插值，容差 12 ms。音符匀速过线。设置页右上角校准，范围 ±200 ms、步长 10 ms。常偏晚就增加，偏早就减少，点数字归零。偏移同步作用于谱面、角色与判定，在本机保存。按键仍使用 Unity 帧轮询，低帧率与蓝牙设备需真人验证。
 
 ## 曲库与谱面
 
@@ -16,13 +24,13 @@
 
 - 先前布局验证使用 build/rag 独立副本。RagCheck.Run、竖屏和矮窗 Play Mode 选曲翻页与演奏检查通过，见 build/cover-test.log 和 cover-short.log。Prototype.Windows 构建成功，Windows -batchmode -petCheck 分别追加 -rhythmCheck、-gameCheck 均退出 0，失败 0，见 build/cover-windows.log、cover-rhythm.log、cover-game.log。音游专项覆盖封面载入、点击选曲、取消准备、逐级返回、重入、144 BPM 困难练习段满分。Android 尚未实测。
 
-- [SVG 封面原稿](../../BigFatFish/Assets/Resources/Harbor/RagSketchbook.svg) 使用路径和椭圆绘制，每曲一个独立分组，右下角带小鱼落款。4×4 图集每格 256 像素，按曲库顺序从左上逐行使用前 13 格，分组 id 为 RagTrack.Id。由已安装的 Unity Vector Graphics 在导入阶段生成 1024×1024 Texture2D。新增曲目需同步分组及格子坐标，RagCheck.Run 校验贴图尺寸和分组顺序。竖屏用双列卡片，较矮窗口用单列缩略图。卡片绘制和点击使用同一个 TrackCard 矩形。曲目设置页显示当前封面。
+- [SVG 封面原稿](../../BigFatFish/Assets/Resources/Harbor/RagSketchbook.svg) 使用路径和椭圆绘制，每曲一个独立分组，右下角带小鱼落款。4×4 图集每格 256 像素，按曲库顺序从左上逐行使用前 6 格，分组 id 为 RagTrack.Id。由已安装的 Unity Vector Graphics 在导入阶段生成 1024×1024 Texture2D。新增曲目需同步分组及格子坐标，RagCheck.Run 校验贴图尺寸和分组顺序。竖屏用双列卡片，较矮窗口用单列缩略图。卡片绘制和点击使用同一个 TrackCard 矩形。曲目设置页显示当前封面。
 
 - 点击节奏钢琴直接打开选曲菜单，点封面进入曲目设置。按返回键或点左上角可返回所选曲目所在页，再返回小游戏。每页最多四首，显示作者、版本、建议 BPM 和乐曲时长，时长不含准备和尾音。设置页左右箭头或键盘方向键切曲，选曲恢复该曲推荐速度，保留难度和练习偏好。每曲支持三档难度、练习段、变速、离线钢琴、FishSpeech 哼唱与结算手账。
 - [RagLibrary](../../BigFatFish/Assets/RagLibrary.cs) 登记 Harbor 资源名、曲名、作者、推荐速度、终点和练习切点。选择后按需载入单曲。曲谱为按起点、声部、音高排序的文本，每行起点、声部（0 旋律、1 伴奏）、MIDI 音高、时值，使用十六分音符网格。增曲同步更新资源署名和 RagCheck 曲数。
-- 《演艺人》《枫叶拉格》《土耳其进行曲》《G 大调小步舞曲》《在山魔王的宫殿里》使用 Mutopia 公版钢琴谱，按所用版本的 MIDI 展开，简化装饰音和速度变化。其余为主题短编，重新配置钢琴伴奏，有移调、节奏简化与乐段删改。包括《拨弦波尔卡》《闲聊波尔卡》《加洛普舞曲（康康舞曲）》《口哨与小狗》《幽默曲》第七首、《野蜂飞舞》《威廉·退尔序曲》终曲和《匈牙利舞曲》第五号。见[随包曲目署名](../../BigFatFish/Assets/StreamingAssets/Entertainer-credits.txt)。
+- 《演艺人》《土耳其进行曲》使用 Mutopia 公版钢琴谱。《拨弦波尔卡》《加洛普舞曲（康康舞曲）》《野蜂飞舞》《匈牙利舞曲》第五号为主题短编，有移调、节奏简化与乐段删改。见[随包署名](../../BigFatFish/Assets/StreamingAssets/Entertainer-credits.txt)。
 - 谱面采用连续四轨和贯通节拍线，连击数位于中央偏上、下落音符后层，判定线与触控区保持原位。连击数跟随采样时钟回弹，三位数起缩小字号，每十连扩散粒子。侧光沿节拍移动，键帽贴图在打开时生成一次，按轨着色。顶部显示曲名、难度、速度和分数。
-- Unity 独立测试工程 build/rag。RagCheck.Run 验证 13 首 × 两种长度 × 三档难度共 78 组满分回放，另跑原曲速度与判定回归。临时 Play Mode 检查全部 13 首默认速度完整混音，检查非静音、峰值和尾音，并验证选曲、翻页、《土耳其进行曲》演奏及暂停。日志 build/library-final.log、build/split-test.log，截图 build/rag/tall*.png、split*.png。Prototype.Windows、Windows -batchmode -petCheck 分别追加 -rhythmCheck 和 -gameCheck 均退出 0，两项失败数均为 0，见 build/catalog-windows.log、catalog-rhythm.log、catalog-game.log。未逐音人工校对，Android 真机待测。
+- 旧版记录（59ce9a8）。RagCheck.Run 验证 13 首 × 两种长度 × 三档难度共 78 组满分回放，另跑原曲速度与判定回归。临时 Play Mode 检查全部 13 首默认速度完整混音，检查非静音、峰值和尾音，并验证选曲、翻页、《土耳其进行曲》演奏及暂停。日志 build/library-final.log、build/split-test.log，截图 build/rag/tall*.png、split*.png。Prototype.Windows、Windows -batchmode -petCheck 分别追加 -rhythmCheck 和 -gameCheck 均退出 0，两项失败数均为 0，见 build/catalog-windows.log、catalog-rhythm.log、catalog-game.log。未逐音人工校对，Android 真机待测。
 
 ## 节奏钢琴反馈优化
 
@@ -33,7 +41,7 @@
 ## 节奏钢琴《演艺人》
 
 - 小游戏 → 节奏钢琴 → 练习段或全曲 → 开始合奏。默认普通、72 BPM、全曲。60 至 144 BPM，每次增减 4。D、F、J、K 或多指触控四轨，短条到线时按下，长条按到尾端。空格或右上角暂停，失焦自动暂停，继续后长按有 240 毫秒接回时间。返回卡片会中止演奏。
-- [RagScore](../../BigFatFish/Assets/RagScore.cs) 共用十六分音符时基，取高声部同时发声的最高音生成旋律。练习段 39.5 拍，全曲 303.5 拍。简单、普通、困难全曲分别有 332、506、912 个键，判定窗口分别为 ±160、120、90 毫秒。长按提前松开超出窗口算漏键。简单仅单押，普通和困难加入和弦。每键独立计分，满分 100 万。开启游戏记录时，完成一曲通过 PetLife.Note 留一条手账，不改胜负、连败和解锁。
+- [RagScore](../../BigFatFish/Assets/RagScore.cs) 共用十六分音符时基，取高声部同时发声的最高音生成旋律。练习段 39.5 拍，全曲 303.5 拍。简单、普通、困难全曲分别有 332、506、912 个键，判定窗口分别为 ±145、125、105 毫秒。长按提前松开超出窗口算漏键。简单仅单押，普通和困难加入和弦。每键独立计分，满分 100 万。开启游戏记录时，完成一曲通过 PetLife.Note 留一条手账，不改胜负、连败和解锁。
 - [RagAudio](../../BigFatFish/Assets/RagAudio.cs) 在后台按当前速度混合钢琴与 FishSpeech 元音，随语音音高移调。语音关闭只保留钢琴，全局静音仍可打谱。使用本地[曲谱和采样署名](../../BigFatFish/Assets/StreamingAssets/Entertainer-credits.txt)，不请求网络。运行时按整首生成单声道 PCM，60 BPM 全曲浮点缓冲约 26 MiB，创建 AudioClip 时另有引擎副本。低端机内存和准备时间待实测。
 - [RagStage](../../BigFatFish/Assets/RagStage.cs) 以音频采样位置驱动谱面、琴键、双手和口型。按命中的同一时刻键位组合触发 15 种姿势，四押跳跃。[RagView](../../BigFatFish/Assets/RagView.cs) 复用毛玻璃，演奏时临时隐藏底栏。退出取消准备并释放音频。公共入口沿用游戏页与 FishRoom 更新循环，未修改聊天请求、记忆格式或演出表。
 - Unity 2022.3.62f3c1 独立副本 build/rag。Editor 的 RagCheck.Run 覆盖两种曲长、三档难度和 60、72、144 BPM，验证无同轨重叠、长按早放、空打、满分和全部组合。Play Mode 检查竖屏和短窗口，72 BPM 全曲含准备与尾音约 256.67 秒，导出混音采样均为有限值。

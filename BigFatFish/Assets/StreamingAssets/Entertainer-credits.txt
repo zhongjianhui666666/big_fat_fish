@@ -11,17 +11,10 @@ Modified for this game. Selected 21 samples from F#1 to F#6, mixed to mono, trim
 Vocal synthesis uses the project's existing FishSpeech engine. See bibibobo-LICENSE.txt.
 
 Additional piano scores from The Mutopia Project (Public Domain), converted from MIDI to the game's sixteenth-note grid. Ornaments shorter than the grid may be simplified. Timing, chart, vocal part and practice cuts are generated for this game.
-Maple Leaf Rag — Scott Joplin. Chris Sawer. https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=23
 Rondo alla Turca, K.331 III — Wolfgang Amadeus Mozart. Rune Zedeler and Chris Sawer. https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=108
-Minuet in G, BWV Anh.114 — Christian Petzold, Anna Magdalena Bach notebook. Allen Garvin. https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=75
-In the Hall of the Mountain King, Op.46 No.4 — Edvard Grieg. Coyau. https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1888
 
 Short thematic adaptations for BigFatFish (new piano accompaniment, simplified rhythms and selected themes from the original compositions):
 Pizzicato-Polka — Johann Strauss II & Josef Strauss
-Tritsch-Tratsch-Polka, Op.214 — Johann Strauss II
 Galop infernal from Orphée aux enfers (Can-Can) — Jacques Offenbach
-The Whistler and His Dog — Arthur Pryor
-Humoresque, Op.101 No.7 — Antonín Dvořák
 Flight of the Bumblebee — Nikolai Rimsky-Korsakov
-William Tell Overture, finale — Gioachino Rossini
 Hungarian Dance No.5 — Johannes Brahms

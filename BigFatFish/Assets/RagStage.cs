@@ -10,6 +10,17 @@ public sealed class RagStage : MonoBehaviour
     public Mode State {get;private set;}
     public int Level=1,Bpm=72;
     public bool Excerpt;
+    internal bool Calibrating;
+    internal int OffsetMs {get;private set;}
+    const string OffsetKey="BigFatFish.Rhythm.Offset";
+    double clock;
+    float position;
+    readonly bool[] tapped=new bool[4];
+    internal void AdjustOffset(int value)
+    {
+        OffsetMs=Mathf.Clamp(value,-200,200);
+        if(!room.Checking)PlayerPrefs.SetInt(OffsetKey,OffsetMs);
+    }
     internal const int TracksPerPage=4;
     internal int LibraryPage=-1;
     internal Texture2D Covers {get;private set;}
@@ -94,6 +105,7 @@ public sealed class RagStage : MonoBehaviour
         if(!player){
             player=gameObject.AddComponent<AudioSource>();
             player.playOnAwake=false;player.spatialBlend=0;player.volume=.85f;
+            if(!room.Checking)OffsetMs=Mathf.Clamp(PlayerPrefs.GetInt(OffsetKey,0),-200,200);
             BuildPiano(room.surface);
             BuildPercussion();
             BuildGlow();
@@ -116,7 +128,7 @@ public sealed class RagStage : MonoBehaviour
     public void ResetSong()
     {
         ReleaseAudio();ClearKeys();
-        LibraryPage=-1;State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
+        Calibrating=false;LibraryPage=-1;State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
         melody=-1;piano=0;resumeUntil=-1;
         for(int i=0;i<2;i++){target[i]=.135f;struck[i]=-10;}
     }
@@ -162,7 +174,7 @@ public sealed class RagStage : MonoBehaviour
     }
     void ClearKeys()
     {
-        for(int i=0;i<4;i++){Down[i]=false;touches[i]=-1;}
+        for(int i=0;i<4;i++){Down[i]=tapped[i]=false;touches[i]=-1;}
     }
     public void PauseSong()
     {
@@ -175,6 +187,7 @@ public sealed class RagStage : MonoBehaviour
         if(State!=Mode.Paused)return;
         State=Mode.Playing;
         resumeUntil=Now+.24f;
+        clock=Time.realtimeSinceStartupAsDouble;
         player.UnPause();
     }
     public void Finger(int id,int lane,bool pressed)
@@ -182,7 +195,7 @@ public sealed class RagStage : MonoBehaviour
         if(!Live)return;
         if(!pressed){
             for(int i=0;i<4;i++)if(touches[i]==id)touches[i]=-1;
-        }else if((uint)lane<4&&touches[lane]==-1)touches[lane]=id;
+        }else if((uint)lane<4&&touches[lane]==-1){touches[lane]=id;tapped[lane]=true;}
     }
     public void Tick()
     {
@@ -192,6 +205,7 @@ public sealed class RagStage : MonoBehaviour
                 rendering=null;
                 player.clip=AudioClip.Create(Track.Id,data.Length,1,RagAudio.Rate,false);
                 player.clip.SetData(data,0);player.mute=room.Life.muted;
+                clock=Time.realtimeSinceStartupAsDouble;position=0;
                 player.Play();
                 State=Mode.Playing;
             }catch(Exception e){Failed(e);return;}
@@ -207,7 +221,13 @@ public sealed class RagStage : MonoBehaviour
             room.Perform(Round.Miss==0?Show.Cheers:Show.Hello);
             return;
         }
-        Now=Mathf.Max(Now,player.timeSamples/(float)RagAudio.Rate);
+        // Interpolate block-sized audio cursor updates without accumulating frame drift.
+        double stamp=Time.realtimeSinceStartupAsDouble;
+        float sample=player.timeSamples/(float)RagAudio.Rate;
+        float predicted=position+(float)(stamp-clock);
+        clock=stamp;
+        position=Mathf.Max(position,Mathf.Clamp(predicted,sample-.012f,sample+.012f));
+        Now=position-OffsetMs*.001f;
         while(melody+1<Song.Melody.Count&&Song.At(Song.Melody[melody+1].tick)<=Now)melody++;
         while(piano<Song.Piano.Count&&Song.At(Song.Piano[piano].tick)<=Now){
             var n=Song.Piano[piano++];
@@ -218,7 +238,9 @@ public sealed class RagStage : MonoBehaviour
         Round.Tick(Now);
         for(int i=0;i<4;i++){
             bool down=Input.GetKey(keys[i])||touches[i]>=0;
-            if(down&&!Down[i])Round.Press(i,Now);
+            bool edge=tapped[i]||Input.GetKeyDown(keys[i]);
+            tapped[i]=false;
+            if(edge||down&&!Down[i])Round.Press(i,Now);
             if(!down&&Round.Holding(i)&&(Down[i]||Now>resumeUntil))Round.Release(i,Now);
             Down[i]=down;
         }

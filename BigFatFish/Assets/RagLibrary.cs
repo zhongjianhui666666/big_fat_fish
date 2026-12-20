@@ -20,21 +20,14 @@ public sealed class RagTrack
     {
         var asset=Resources.Load<TextAsset>("Harbor/"+Id);
         if(!asset)throw new System.InvalidOperationException("Missing score: "+Id);
-        return new RagScore(asset.text,bpm,practice?Cut:Ticks);
+        return new RagScore(asset.text,bpm,practice?Cut:Ticks,Id);
     }
     public static readonly RagTrack[] All={
         new RagTrack("Entertainer","演艺人","乔普林",72,1214,158),
-        new RagTrack("Maple","枫叶拉格","乔普林",84,1152,128),
         new RagTrack("Pizz","拨弦波尔卡","施特劳斯兄弟",100,240,80,true),
-        new RagTrack("ChatPolka","闲聊波尔卡","小约翰·施特劳斯",128,336,128,true),
         new RagTrack("CanCan","加洛普舞曲（康康舞曲）","奥芬巴赫",132,336,128,true),
         new RagTrack("Turca","土耳其进行曲","莫扎特",112,1020,132),
-        new RagTrack("Whistler","口哨与小狗","普赖尔",136,408,96,true),
-        new RagTrack("Humoresque","幽默曲 · 第七首","德沃夏克",104,384,128,true),
-        new RagTrack("Minuet","G 大调小步舞曲","佩措尔德 · BWV Anh.114",108,384,192),
         new RagTrack("Bee","野蜂飞舞","里姆斯基·科萨科夫",136,288,128,true),
-        new RagTrack("King","在山魔王的宫殿里","格里格",116,1400,144),
-        new RagTrack("Tell","威廉·退尔序曲 · 终曲","罗西尼",132,338,130,true),
         new RagTrack("Hungarian","匈牙利舞曲 · 第五号","勃拉姆斯",108,280,128,true)
     };
 }

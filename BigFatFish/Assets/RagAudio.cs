@@ -37,7 +37,10 @@ internal static class RagAudio
             double speed=Math.Pow(2,(pitch-30-key*3)/12.0);
             int at=(int)(score.At(n.tick)*Rate);
             int length=(int)(n.length*score.Step*Rate);
-            int release=(int)(Rate*(n.hand==1?.24:.18));
+            // A short damper for pizzicato and rapid runs keeps adjacent attacks distinct.
+            double decay=score.Articulation;
+            if(decay>0&&decay<.1&&n.length<=2)length=(int)(length*.72);
+            int release=(int)(Rate*(decay>0?decay:n.hand==1?.24:.18));
             int count=Math.Min(data.Length-at,Math.Min(length+release,(int)((Width-1)/speed)));
             float gain=(n.hand==1?.119f:.106f)*(n.tick%4==0?1.1f:n.tick%2==0?1:.89f)/32768;
             for(int j=0;j<count;j++){
@@ -59,7 +62,7 @@ internal static class RagAudio
                 int length=(int)(score.SungTicks(i)*score.Step*Rate*.89);
                 int midi=n.pitch;
                 while(midi<58)midi+=12;
-                while(midi>87)midi-=12;
+                while(midi>90)midi-=12;
                 singer.notes.Clear();
                 singer.notes.Add(new FishSpeech.Note{midi=midi+shift,duration=length*2,vowel=RagScore.Vowel(i)});
                 float[] samples=singer.Render(0,1,0,length*2);
