@@ -11,6 +11,17 @@ public static class RagCheck
     {
         var library=RagTrack.All;
         Check(library.Length==13,"catalog");
+        var covers=Resources.Load<Texture2D>("Harbor/RagSketchbook");
+        Check(covers&&covers.width==1024&&covers.height==1024,"SVG cover import");
+        var atlas=new System.Xml.XmlDocument{XmlResolver=null};
+        atlas.Load("Assets/Resources/Harbor/RagSketchbook.svg");
+        int tile=0;
+        foreach(System.Xml.XmlNode group in atlas.DocumentElement.ChildNodes){
+            if(group.Name!="g")continue;
+            Check(tile<library.Length&&group.Attributes["id"].Value==library[tile].Id,"cover order");
+            tile++;
+        }
+        Check(tile==library.Length,"missing cover");
         foreach(var track in library){
             foreach(bool practice in new[]{true,false}){
                 var song=track.Load(track.Tempo,practice);

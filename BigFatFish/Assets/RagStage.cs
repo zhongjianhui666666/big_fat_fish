@@ -97,7 +97,7 @@ public sealed class RagStage : MonoBehaviour
             BuildPiano(room.surface);
             BuildPercussion();
             BuildGlow();
-            Covers=Resources.Load<Texture2D>("Harbor/RagCovers");
+            Covers=Resources.Load<Texture2D>("Harbor/RagSketchbook");
         }
         keyboard.gameObject.SetActive(true);
         ShowLibrary();

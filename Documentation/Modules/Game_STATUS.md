@@ -1,6 +1,6 @@
 # Game · 小游戏
 
-**当前**　2026-12-19，codex/game 封面选曲与四轨布局基于 59ce9a8。游戏页为两列卡片，上排五子棋、井字棋，下排捉星星、节奏钢琴。
+**当前**　2026-12-19，codex/game 手绘矢量封面基于 2f2692f。游戏页为两列卡片，上排五子棋、井字棋，下排捉星星、节奏钢琴。
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
 - **已完成**　四轨节奏钢琴，共 13 首。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
@@ -12,9 +12,11 @@
 
 ## 曲库与谱面
 
-- 本轮验证使用 build/rag 独立副本。RagCheck.Run、竖屏和矮窗 Play Mode 选曲翻页与演奏检查通过，见 build/cover-test.log 和 cover-short.log。Prototype.Windows 构建成功，Windows -batchmode -petCheck 分别追加 -rhythmCheck、-gameCheck 均退出 0，失败 0，见 build/cover-windows.log、cover-rhythm.log、cover-game.log。音游专项覆盖封面载入、点击选曲、取消准备、逐级返回、重入、144 BPM 困难练习段满分。Android 尚未实测。
+- SVG 版在 build/rag 独立副本验证。四页封面截图为 build/rag/sketch3.png 至 sketch6.png。RagCheck.Run、Prototype.Windows、Windows -batchmode -petCheck -rhythmCheck 均退出 0，困难练习段自动输入 100 万分，失败 0。见 build/sketch-check.log、sketch-windows.log、sketch-rhythm.log。Android 未实测。
 
-- [封面图集](../../BigFatFish/Assets/Resources/Harbor/RagCovers.png) 为本次生成的原创插画，4×4 共 16 格，按曲库顺序从左上逐行使用前 13 格。竖屏用双列卡片，较矮窗口用单列缩略图。卡片绘制和点击使用同一个 TrackCard 矩形。曲目设置页显示当前封面。
+- 先前布局验证使用 build/rag 独立副本。RagCheck.Run、竖屏和矮窗 Play Mode 选曲翻页与演奏检查通过，见 build/cover-test.log 和 cover-short.log。Prototype.Windows 构建成功，Windows -batchmode -petCheck 分别追加 -rhythmCheck、-gameCheck 均退出 0，失败 0，见 build/cover-windows.log、cover-rhythm.log、cover-game.log。音游专项覆盖封面载入、点击选曲、取消准备、逐级返回、重入、144 BPM 困难练习段满分。Android 尚未实测。
+
+- [SVG 封面原稿](../../BigFatFish/Assets/Resources/Harbor/RagSketchbook.svg) 使用路径和椭圆绘制，每曲一个独立分组，右下角带小鱼落款。4×4 图集每格 256 像素，按曲库顺序从左上逐行使用前 13 格，分组 id 为 RagTrack.Id。由已安装的 Unity Vector Graphics 在导入阶段生成 1024×1024 Texture2D。新增曲目需同步分组及格子坐标，RagCheck.Run 校验贴图尺寸和分组顺序。竖屏用双列卡片，较矮窗口用单列缩略图。卡片绘制和点击使用同一个 TrackCard 矩形。曲目设置页显示当前封面。
 
 - 点击节奏钢琴直接打开选曲菜单，点封面进入曲目设置。按返回键或点左上角可返回所选曲目所在页，再返回小游戏。每页最多四首，显示作者、版本、建议 BPM 和乐曲时长，时长不含准备和尾音。设置页左右箭头或键盘方向键切曲，选曲恢复该曲推荐速度，保留难度和练习偏好。每曲支持三档难度、练习段、变速、离线钢琴、FishSpeech 哼唱与结算手账。
 - [RagLibrary](../../BigFatFish/Assets/RagLibrary.cs) 登记 Harbor 资源名、曲名、作者、推荐速度、终点和练习切点。选择后按需载入单曲。曲谱为按起点、声部、音高排序的文本，每行起点、声部（0 旋律、1 伴奏）、MIDI 音高、时值，使用十六分音符网格。增曲同步更新资源署名和 RagCheck 曲数。
