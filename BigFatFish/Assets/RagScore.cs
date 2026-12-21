@@ -167,6 +167,16 @@ public sealed class RagRound
         }
         Signal(n,!ok?RagGrade.Miss:n.perfect?RagGrade.Perfect:RagGrade.Good,now,tail);
     }
+    int nextAuto;
+    // Consume onsets in score order before expiry, even when a frame spans several notes.
+    public void AutoPlay(float now)
+    {
+        while(nextAuto<Notes.Count&&Notes[nextAuto].time<=now){
+            var note=Notes[nextAuto++];
+            Press(note.lane,note.time);
+        }
+        Tick(now);
+    }
     public void Tick(float now)
     {
         for(int i=0;i<4;i++)if(held[i]!=null&&now>=held[i].end)Release(i,now);

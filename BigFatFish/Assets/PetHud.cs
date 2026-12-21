@@ -108,7 +108,7 @@ public sealed partial class PetHud
     {
         if(drawerOpen){CloseTopics();return;}
         if(Current==Panel.Rhythm&&MusicGame.Calibrating){MusicGame.Calibrating=false;return;}
-        if(Current==Panel.Rhythm&&MusicGame.LibraryPage<0){MusicGame.ShowLibrary();return;}
+        if(Current==Panel.Rhythm&&!MusicGame.LibraryOpen){MusicGame.ShowLibrary();return;}
         if(OnBoard)Open(Panel.Games);
         else if(Current==Panel.Journal||Current==Panel.Echo||Current==Panel.Memory||Current==Panel.Voice)Open(Panel.Settings);
         else if(Current==Panel.Key)Open(returnTo);

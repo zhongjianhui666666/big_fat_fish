@@ -49,6 +49,10 @@ public static class RagCheck
                     }
                     game.Tick(song.Duration);
                     Check(game.Score==1000000,"complete "+track.Id);
+                    var demo=new RagRound(song,level);
+                    for(float now=0;now<song.Duration;now+=.37f)demo.AutoPlay(now);
+                    demo.AutoPlay(song.Duration);
+                    Check(demo.Perfect==demo.Notes.Count&&demo.Score==1000000,"auto "+track.Id);
                 }
             }
             Debug.Log("Rag library pass "+track.Id);

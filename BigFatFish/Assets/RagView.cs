@@ -18,18 +18,15 @@ public sealed partial class PetHud
         Text("♪",x-41*u,y-59*u,36*u,46*u,37*u,"EC7CAA",true);
         Text("♫",x+2*u,y-53*u,42*u,39*u,30*u,"7460D0",true);
     }
-    const int TracksPerPage=RagStage.TracksPerPage;
-    int PageCount=>(RagTrack.All.Length+TracksPerPage-1)/TracksPerPage;
     bool CoverGrid=>Dock-Rim>=382;
+    float TrackStep=>CoverGrid?Mathf.Clamp((Dock-Rim-56)/2.25f,150,220):72;
+    Rect TrackWindow=>new Rect(23,Rim+45,374,Mathf.Max(1,Dock-Rim-55));
+    float ScrollLimit=>Mathf.Max(0,TrackStep*(CoverGrid?(RagTrack.All.Length+1)/2:RagTrack.All.Length)-TrackWindow.height);
     Rect TrackCard(int slot)
     {
-        int rows=CoverGrid?2:4;
-        float step=Mathf.Min(CoverGrid?220:72,(Dock-Rim-100)/rows);
-        float top=(Dock+Rim-10-rows*step)*.5f;
-        bool single=MusicGame.LibraryPage*TracksPerPage==RagTrack.All.Length-1;
-        if(single)return new Rect(123,(Dock+Rim-12)*.5f-Mathf.Min(109,step*rows*.5f),174,Mathf.Min(218,step*rows));
-        return CoverGrid?new Rect(31+184*(slot%2),top+step*(slot/2),174,step-8)
-                        :new Rect(32,top+step*slot,356,step-4);
+        float top=TrackWindow.y-Mathf.Clamp(MusicGame.Scroll,0,ScrollLimit);
+        return CoverGrid?new Rect(31+184*(slot%2),top+TrackStep*(slot/2),174,TrackStep-8)
+                        :new Rect(32,top+TrackStep*slot,356,TrackStep-4);
     }
     internal Vector2 TrackCenter(int slot)
     {
@@ -47,12 +44,15 @@ public sealed partial class PetHud
     void DrawLibrary(RagStage g)
     {
         BoardHeader("选曲  ·  "+RagTrack.All.Length+" 首");
-        for(int i=0;i<TracksPerPage;i++){
-            int index=g.LibraryPage*TracksPerPage+i;
-            if(index>=RagTrack.All.Length)break;
+        Rect view=TrackWindow,clip=R(view.x,view.y,view.width,view.height);
+        float sx=ox,sy=oy;
+        GUI.BeginGroup(clip);
+        ox-=clip.x;oy-=clip.y;
+        for(int index=0;index<RagTrack.All.Length;index++){
+            Rect card=TrackCard(index);
+            if(!view.Overlaps(card))continue;
             var track=RagTrack.All[index];
             bool current=g.TrackIndex==index;
-            Rect card=TrackCard(i);
             float x=card.x,y=card.y,w=card.width,h=card.height;
             Box(x,y+2,w,h,"26346531",11);
             Box(x,y,w,h,current?"415DC1":"FAFCFFFA",11);
@@ -72,19 +72,35 @@ public sealed partial class PetHud
                 Text(track.Tempo+" BPM",281,cy,99,20,11,sub,false,TextAnchor.MiddleRight);
             }
         }
-        BoardButton("‹ 上一页",34,Dock-53,112);
-        Text($"{g.LibraryPage+1} / {PageCount}",147,Dock-53,126,42,15,Ink,true);
-        BoardButton("下一页 ›",274,Dock-53,112);
+        float limit=ScrollLimit;
+        if(limit>0){
+            float thumb=view.height*view.height/(view.height+limit);
+            Box(392,view.y,3,view.height,"FFFFFF60",1.5f);
+            Box(392,view.y+(view.height-thumb)*Mathf.Clamp01(g.Scroll/limit),3,thumb,"5268AFBA",1.5f);
+        }
+        ox=sx;oy=sy;
+        GUI.EndGroup();
+    }
+    void ScrollTracks()
+    {
+        var g=MusicGame;
+        if(g.DragFinger!=-1)return;
+        float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
+        float input=(Input.GetKeyDown(KeyCode.DownArrow)?1:Input.GetKeyDown(KeyCode.UpArrow)?-1:0)*TrackStep
+                    -Input.mouseScrollDelta.y*54;
+        if(input!=0)g.Velocity=0;
+        g.Scroll=Mathf.Clamp(g.Scroll+input+g.Velocity*dt,0,ScrollLimit);
+        g.Velocity*=Mathf.Exp(-8*dt);
+        if(g.Scroll==0||g.Scroll==ScrollLimit||Mathf.Abs(g.Velocity)<1)g.Velocity=0;
     }
     internal void MusicInput()
     {
         Measure();
-        if(MusicGame.State==RagStage.Mode.Setup&&!MusicGame.Calibrating){
+        if(MusicGame.LibraryOpen){
+            if(GlassReady&&lift<=0)ScrollTracks();
+        }else if(MusicGame.State==RagStage.Mode.Setup&&!MusicGame.Calibrating){
             int direction=Input.GetKeyDown(KeyCode.LeftArrow)?-1:Input.GetKeyDown(KeyCode.RightArrow)?1:0;
-            if(direction!=0){
-                if(MusicGame.LibraryPage>=0)MusicGame.LibraryPage=(MusicGame.LibraryPage+direction+PageCount)%PageCount;
-                else MusicGame.SelectTrack(MusicGame.TrackIndex+direction);
-            }
+            if(direction!=0)MusicGame.SelectTrack(MusicGame.TrackIndex+direction);
         }
         if(Input.GetKeyDown(KeyCode.Space)){
             if(MusicGame.Live)MusicGame.PauseSong();
@@ -93,11 +109,41 @@ public sealed partial class PetHud
         if(Input.touchCount>0){
             for(int i=0;i<Input.touchCount&&Current==Panel.Rhythm;i++){
                 var t=Input.GetTouch(i);
-                if(t.phase==TouchPhase.Began)MusicPress(new Vector2(t.position.x,Screen.height-t.position.y),t.fingerId);
-                else if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled)MusicGame.Finger(t.fingerId,-1,false);
+                MusicGesture(t.position,t.phase,t.fingerId);
             }
-        }else if(Input.GetMouseButtonDown(0))MusicPress(new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y),10000);
-        else if(Input.GetMouseButtonUp(0))MusicGame.Finger(10000,-1,false);
+        }else if(Input.GetMouseButtonDown(0))MusicGesture(Input.mousePosition,TouchPhase.Began,10000);
+        else if(Input.GetMouseButtonUp(0))MusicGesture(Input.mousePosition,TouchPhase.Ended,10000);
+        else if(Input.GetMouseButton(0))MusicGesture(Input.mousePosition,TouchPhase.Moved,10000);
+    }
+    internal void MusicGesture(Vector2 pixel,TouchPhase phase,int finger)
+    {
+        var g=MusicGame;
+        Vector2 pos=new Vector2(pixel.x,Screen.height-pixel.y);
+        if(phase==TouchPhase.Began){MusicPress(pos,finger);return;}
+        if(!g.LibraryOpen){
+            if(phase==TouchPhase.Ended||phase==TouchPhase.Canceled)g.Finger(finger,-1,false);
+            return;
+        }
+        if(g.DragFinger!=finger)return;
+        if(phase==TouchPhase.Canceled){g.StopScroll();return;}
+        var point=new Vector2((pos.x-ox)/unit,(pos.y-oy)/unit);
+        var delta=point-g.DragStart;
+        if(delta.sqrMagnitude>36)g.Dragging=true;
+        if(g.Dragging){
+            float next=Mathf.Clamp(g.DragOrigin-delta.y,0,ScrollLimit);
+            if(phase!=TouchPhase.Ended||next!=g.Scroll){
+                float speed=(next-g.Scroll)/Mathf.Max(.001f,Time.unscaledDeltaTime);
+                g.Velocity=Mathf.Lerp(g.Velocity,Mathf.Clamp(speed,-1400,1400),.4f);
+            }
+            g.Scroll=next;
+        }
+        if(phase!=TouchPhase.Ended)return;
+        g.DragFinger=-1;
+        if(g.Dragging||!TrackWindow.Contains(point))return;
+        for(int i=0;i<RagTrack.All.Length;i++){
+            var card=TrackCard(i);
+            if(card.Contains(point)&&card.Contains(g.DragStart)){g.SelectTrack(i);break;}
+        }
     }
     internal void MusicPress(Vector2 pos,int finger)
     {
@@ -122,15 +168,11 @@ public sealed partial class PetHud
             Back();
             return;
         }
-        if(g.LibraryPage>=0){
-            if(y>=Dock-53&&y<Dock-11){
-                if(x>=34&&x<146)g.LibraryPage=(g.LibraryPage+PageCount-1)%PageCount;
-                if(x>=274&&x<386)g.LibraryPage=(g.LibraryPage+1)%PageCount;
-            }else for(int i=0;i<TracksPerPage;i++){
-                int index=g.LibraryPage*TracksPerPage+i;
-                if(index<RagTrack.All.Length&&TrackCard(i).Contains(new Vector2(x,y))){
-                    g.SelectTrack(index);break;
-                }
+        if(g.LibraryOpen){
+            var point=new Vector2(x,y);
+            if(g.DragFinger==-1&&TrackWindow.Contains(point)){
+                g.StopScroll();
+                g.DragFinger=finger;g.DragStart=point;g.DragOrigin=g.Scroll;
             }
             return;
         }
@@ -144,7 +186,10 @@ public sealed partial class PetHud
                 if(x<130||x>290)g.Bpm=Mathf.Clamp(g.Bpm+(x<130?-4:4),60,144);
             }
             else if(Mathf.Abs(y-(TempoY+gap))<20)g.Excerpt=x<210;
-            else if(y>=Dock-57&&y<=Dock-14)g.StartSong();
+            else if(y>=Dock-57&&y<=Dock-15){
+                if(x<=174)g.AutoPlay=!g.AutoPlay;
+                else if(x>=184)g.StartSong();
+            }
         }else if(g.State==RagStage.Mode.Paused||g.State==RagStage.Mode.Result){
             if(y>=mid+8&&y<=mid+50){
                 if(g.State==RagStage.Mode.Paused)g.ResumeSong();else g.StartSong();
@@ -155,7 +200,7 @@ public sealed partial class PetHud
     {
         var g=MusicGame;
         if(g.Live){DrawHighway(g);return;}
-        if(g.LibraryPage>=0){DrawLibrary(g);return;}
+        if(g.LibraryOpen){DrawLibrary(g);return;}
         if(g.Calibrating){
             BoardHeader("节奏校准");
             float center=MusicCenter;
@@ -195,14 +240,19 @@ public sealed partial class PetHud
             BoardButton("练习段  "+g.Track.Time(g.Bpm,true),34,TempoY+gap-21,172,g.Excerpt);
             BoardButton(g.Track.Edition+"  "+g.Track.Time(g.Bpm),214,TempoY+gap-21,172,!g.Excerpt);
             if(Dock-TempoY-gap>113)
-                Text("短音点按   ·   长音按住   ·   空格暂停",34,(TempoY+gap+Dock-36)/2-14,352,28,13,Ink,true);
-            BoardButton("开始合奏   ·   D F J K",34,Dock-57,352,true);
+                Text(g.AutoPlay?"大肥鱼自动演奏   ·   不记录成绩":"短音点按   ·   长音按住   ·   空格暂停",34,(TempoY+gap+Dock-36)/2-14,352,28,13,Ink,true);
+            float bottom=Dock-57;
+            Box(34,bottom,140,42,"FFFFFFDD",16);
+            Text("自动演奏",39,bottom,78,42,14,Ink,true);
+            Box(120,bottom+10,42,22,g.AutoPlay?"415DC1":"9AA9C5",11);
+            Box(g.AutoPlay?142:122,bottom+12,18,18,"FFFFFF",9);
+            BoardButton(g.AutoPlay?"观看演奏":"开始合奏  ·  D F J K",184,bottom,202,true);
             return;
         }
         bool paused=g.State==RagStage.Mode.Paused;
         var r=g.Round;
         string rank=r.Score==1000000?"全完美":r.Miss==0?"全连击":"演奏结束";
-        Text(paused?"已暂停":rank+"   "+r.Score.ToString("N0"),25,mid-102,370,34,21,Ink,true);
+        Text(g.AutoPlay?(paused?"自动演奏已暂停":"自动演奏结束  ·  不计成绩"):paused?"已暂停":rank+"   "+r.Score.ToString("N0"),25,mid-102,370,34,21,Ink,true);
         ResultStat(48,"PERFECT",r.Perfect,"FFF2CE","885311",mid);
         ResultStat(158,"GOOD",r.Good,"D8FCF7","0E6967",mid);
         ResultStat(268,"MISS",r.Miss,"FFE3EF","A53057",mid);
@@ -242,8 +292,8 @@ public sealed partial class PetHud
     {
         var r=g.Round;
         float age=g.Now-r.ScoreAt,pop=Mathf.Clamp01(1-age/.18f);
-        Text(r.Score.ToString("N0"),33,Rim+2,112,38,19+pop*1.5f,Ink,true,TextAnchor.MiddleLeft);
-        if(age<.55f){
+        Text(g.AutoPlay?"自动演奏":r.Score.ToString("N0"),33,Rim+2,112,38,19+pop*1.5f,Ink,true,TextAnchor.MiddleLeft);
+        if(!g.AutoPlay&&age<.55f){
             var old=GUI.color;
             GUI.color=old*new Color(1,1,1,Mathf.Clamp01((.55f-age)*8));
             Text("+"+r.Gain.ToString("N0"),132,Rim+5-age*11,65,33,12,"086B68",true);

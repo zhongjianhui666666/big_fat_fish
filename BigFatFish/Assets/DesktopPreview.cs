@@ -624,21 +624,68 @@ public class DesktopPreview : MonoBehaviour
             Button(210,45,PetHud.Panel.Games);
             yield return PickGame(3,PetHud.Panel.Rhythm);
             var g=room.Hud.MusicGame;
-            if(!g||!g.Visible||!g.Covers||g.LibraryPage!=0){Application.Quit(1);yield break;}
-            room.Hud.Click(room.Hud.TrackCenter(1));
-            if(g.LibraryPage>=0||g.TrackIndex!=1)errors++;
+            if(!g||!g.Visible||!g.Covers||!g.LibraryOpen){Application.Quit(1);yield break;}
+            void TrackTap(int index)
+            {
+                var center=room.Hud.TrackCenter(index);
+                room.Hud.MusicGesture(center,TouchPhase.Began,77);
+                if(!g.LibraryOpen)errors++;
+                room.Hud.MusicGesture(center,TouchPhase.Ended,77);
+            }
+            void SwipeTracks(int index,float direction)
+            {
+                var from=room.Hud.TrackCenter(index);
+                var to=from+Vector2.up*Screen.height*direction;
+                room.Hud.MusicGesture(from,TouchPhase.Began,77);
+                room.Hud.MusicGesture(to,TouchPhase.Moved,77);
+                room.Hud.MusicGesture(to,TouchPhase.Ended,77);
+                if(!g.LibraryOpen)errors++;
+            }
+            int lastTrack=RagTrack.All.Length-1;
+            SwipeTracks(1,1);
+            float bottomScroll=g.Scroll;
+            TrackTap(lastTrack);
+            if(g.LibraryOpen||g.TrackIndex!=lastTrack){Application.Quit(1);yield break;}
+            room.Hud.Back();
+            if(!g.LibraryOpen||g.Scroll!=bottomScroll)errors++;
+            SwipeTracks(lastTrack,-1);
+            if(g.Scroll!=0)errors++;
+            TrackTap(1);
+            if(g.LibraryOpen||g.TrackIndex!=1)errors++;
             g.AdjustOffset(250);
             if(g.OffsetMs!=200)errors++;
             g.AdjustOffset(0);
             g.StartSong();
             room.Hud.Back();
-            if(!g.Visible||g.LibraryPage!=0||g.Song!=null)errors++;
+            if(!g.Visible||!g.LibraryOpen||g.Song!=null)errors++;
             room.Hud.Back();
             if(g.Visible||g.Song!=null)errors++;
             yield return PickGame(3,PetHud.Panel.Rhythm);
-            room.Hud.Click(room.Hud.TrackCenter(0));
-            if(g.TrackIndex!=0||g.LibraryPage>=0){Application.Quit(1);yield break;}
-            g.Bpm=144;g.Level=2;g.Excerpt=true;g.StartSong();
+            TrackTap(0);
+            if(g.TrackIndex!=0||g.LibraryOpen){Application.Quit(1);yield break;}
+            g.Bpm=144;g.Level=2;g.Excerpt=true;
+            var safe=Screen.safeArea;
+            float scale=Mathf.Min(safe.width/420,safe.height/475);
+            var toggle=new Vector2(safe.center.x-80*scale,safe.yMin+115*scale);
+            room.Hud.Click(toggle);
+            if(!g.AutoPlay)errors++;
+            g.StartSong();
+            float timeout=Time.unscaledTime+40;
+            bool autoPaused=false;
+            while(Time.unscaledTime<timeout&&(g.Live||g.State==RagStage.Mode.Loading)){
+                yield return null;
+                if(!g.Live)continue;
+                if(!autoPaused&&g.Now>3){
+                    g.PauseSong();yield return null;g.ResumeSong();autoPaused=true;
+                }
+                g.Finger(33,0,true);
+            }
+            if(!autoPaused||g.State!=RagStage.Mode.Result||g.Round.Score!=1000000)errors++;
+            Debug.Log("Rhythm automatic score "+g.Round?.Score);
+            g.ResetSong();
+            room.Hud.Click(toggle);
+            if(g.AutoPlay)errors++;
+            g.StartSong();
             float deadline=Time.unscaledTime+40;
             bool paused=false,jumped=false;
             while(Time.unscaledTime<deadline&&(g.Live||g.State==RagStage.Mode.Loading)){
@@ -664,7 +711,7 @@ public class DesktopPreview : MonoBehaviour
             if(!paused||!jumped||g.State!=RagStage.Mode.Result||g.Round.Resolved!=g.Round.Notes.Count||g.Round.Score<800000)errors++;
             Debug.Log($"Rhythm {g.State} paused {paused} jump {jumped} score {g.Round?.Score}");
             room.Hud.Back();
-            if(g.LibraryPage!=0)errors++;
+            if(!g.LibraryOpen)errors++;
             room.Hud.Back();
             if(g.Visible||room.Hud.Current!=PetHud.Panel.Games)errors++;
             Debug.Log("Rhythm checks failed: "+errors);

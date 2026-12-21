@@ -21,20 +21,31 @@ public sealed class RagStage : MonoBehaviour
         OffsetMs=Mathf.Clamp(value,-200,200);
         if(!room.Checking)PlayerPrefs.SetInt(OffsetKey,OffsetMs);
     }
-    internal const int TracksPerPage=4;
-    internal int LibraryPage=-1;
+    internal bool AutoPlay;
+    internal bool LibraryOpen {get;private set;}
+    internal float Scroll,Velocity;
+    internal int DragFinger=-1;
+    internal Vector2 DragStart;
+    internal float DragOrigin;
+    internal bool Dragging;
+    internal void StopScroll()
+    {
+        DragFinger=-1;
+        Dragging=false;
+        Velocity=0;
+    }
     internal Texture2D Covers {get;private set;}
     internal void ShowLibrary()
     {
         ResetSong();
-        LibraryPage=TrackIndex/TracksPerPage;
+        LibraryOpen=true;
     }
     public int TrackIndex {get;private set;}
     public RagTrack Track=>RagTrack.All[TrackIndex];
     public void SelectTrack(int index)
     {
         if(State!=Mode.Setup)return;
-        LibraryPage=-1;
+        LibraryOpen=false;StopScroll();
         TrackIndex=(index+RagTrack.All.Length)%RagTrack.All.Length;
         Bpm=Track.Tempo;
         Error=null;
@@ -128,7 +139,7 @@ public sealed class RagStage : MonoBehaviour
     public void ResetSong()
     {
         ReleaseAudio();ClearKeys();
-        Calibrating=false;LibraryPage=-1;State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
+        Calibrating=false;LibraryOpen=false;StopScroll();State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
         melody=-1;piano=0;resumeUntil=-1;
         for(int i=0;i<2;i++){target[i]=.135f;struck[i]=-10;}
     }
@@ -148,10 +159,10 @@ public sealed class RagStage : MonoBehaviour
         Destroy(keyboard.GetComponent<MeshRenderer>().sharedMaterial);
         Destroy(keyboard.gameObject);
     }
-    void OnApplicationFocus(bool focus){if(!focus)PauseSong();}
+    void OnApplicationFocus(bool focus){if(!focus){StopScroll();PauseSong();}}
     public void StartSong()
     {
-        if(LibraryPage>=0)return;
+        if(LibraryOpen)return;
         ResetSong();
         try{
             var song=Track.Load(Bpm,Excerpt);
@@ -192,7 +203,7 @@ public sealed class RagStage : MonoBehaviour
     }
     public void Finger(int id,int lane,bool pressed)
     {
-        if(!Live)return;
+        if(!Live||AutoPlay)return;
         if(!pressed){
             for(int i=0;i<4;i++)if(touches[i]==id)touches[i]=-1;
         }else if((uint)lane<4&&touches[lane]==-1){touches[lane]=id;tapped[lane]=true;}
@@ -214,10 +225,10 @@ public sealed class RagStage : MonoBehaviour
         percussion.mute=player.mute=room.Life.muted;
         if(!player.isPlaying){
             if(Now<Song.Duration-.5f){Failed(new InvalidOperationException("Audio stopped"));return;}
-            Round.Tick(Song.Duration);
+            if(AutoPlay)Round.AutoPlay(Song.Duration);else Round.Tick(Song.Duration);
             State=Mode.Result;
             ReleaseAudio();ClearKeys();
-            if(room.Memory.Recording)room.Life.Note($"和玩家演奏《{Track.Title}》{(Excerpt?"练习段":Track.Edition)}，{Round.Score} 分，最高 {Round.Best} 连击");
+            if(!AutoPlay&&room.Memory.Recording)room.Life.Note($"和玩家演奏《{Track.Title}》{(Excerpt?"练习段":Track.Edition)}，{Round.Score} 分，最高 {Round.Best} 连击");
             room.Perform(Round.Miss==0?Show.Cheers:Show.Hello);
             return;
         }
@@ -234,6 +245,12 @@ public sealed class RagStage : MonoBehaviour
             int h=n.hand;
             target[h]=Mathf.Clamp(.13f+(h==0?n.pitch-74:49-n.pitch)*.007f,.048f,.234f);
             struck[h]=Song.At(n.tick);
+        }
+        if(AutoPlay){
+            Round.AutoPlay(Now);
+            for(int i=0;i<4;i++)
+                Down[i]=Round.Holding(i)||Round.Hits[i].grade!=RagGrade.None&&Now-Round.Hits[i].at<.085f;
+            return;
         }
         Round.Tick(Now);
         for(int i=0;i<4;i++){
