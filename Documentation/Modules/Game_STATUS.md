@@ -47,6 +47,15 @@
 - 四首重新编配左右手，沿用本地 FishSpeech 跟唱，保留跨越原哼唱音域边界的连续音阶。《演艺人》《土耳其进行曲》保持原谱、键位及哼唱音域。未修改判定、公共入口和记忆。
 - 在独立副本 build/rag 运行 RagCheck.Run，六曲共 108 组自动演奏通过。新增推荐速度曲长、练习边界、旋律尾部与长空窗检查。六曲混音无非有限值或超幅，四首含准备和尾音分别为 175.18、135.57、105.22、143.75 秒。见 build/full-mix.log。Windows 构建通过，-rhythmCheck 满分 100 万，-gameCheck 与音游专项均失败 0 项。见 build/full-build.log、full-rhythm.log 和 full-game.log。尚未实测 Android 和真人演奏手感。
 
+## 双指谱面与毛玻璃表情
+
+- 基于 b687221。RagScore.Chart 在六曲共用出口合并三押、四押中连续的轨道，连续三轨及四轨变成一个金色宽音，隔开的三押变为宽音加单音。原本的普通双押保留。任一覆盖轨道都能击中，按下轨道负责长按释放和反馈。每个宽音只计一次分数与连击，角色沿用覆盖轨道对应的演出，满宽保留跳跃。
+- 若长按占用与后续双押、长按或同区落点冲突，按十六分音符网格提前收尾。长度不足三格改点按。全平台共用谱面，判定窗口和音乐未变。
+- 仅在毛玻璃状态下将常驻心情与普通待机口型分开，由 FacePerformance 按 13 种心情选择嘴型、眼神和脸红。保留说话、拖拽、思考与演出优先级。改前气鼓鼓和生闷气嘟嘴与微笑合计约 186%，饥饿、犯困也有双重嘴型。通过真实头像相机输出对照图，目录 build/highrefresh/build/before 和 faces。
+- RagCheck.Run 通过六曲 × 两种长度 × 三档难度 × 22 档速度的双指占用检查。108 组完整回放含 270 个宽音（27 个长按），验证左右边界判定、自动演奏、分数和跳跃。日志 build/highrefresh/two-RagCheck.Run.log。
+
+- GlassFaceCheck.Run -petCheck（不加 -quit）13 种常驻心情及 Huffy 戳脸反应零失败，已检查头像截图。Prototype.Build 成功，ARM64 测试 APK 通过 v2 签名验证。日志 build/highrefresh/two-GlassFaceCheck.Run.log、two-Prototype.Build.log。尚未实测安卓触屏与真机画面。
+
 ## 全局高刷与安卓音游输入
 
 - 基于 7853f6c。FishRoom 启动及回前台时更新目标帧率。安卓通过 FishDisplay 申请当前分辨率可用的最高刷新率，系统仍可限帧。移动端抗锯齿从 4× 降至 2×，ChatFrost 只复用低分辨率模糊层约 33 ms，场景与 UI 每帧绘制。

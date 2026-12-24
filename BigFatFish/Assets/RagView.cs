@@ -260,13 +260,13 @@ public sealed partial class PetHud
             BoardButton("练习段  "+g.Track.Time(g.Bpm,true),34,TempoY+gap-21,172,g.Excerpt);
             BoardButton(g.Track.Edition+"  "+g.Track.Time(g.Bpm),214,TempoY+gap-21,172,!g.Excerpt);
             if(Dock-TempoY-gap>113)
-                Text(g.AutoPlay?"大肥鱼自动演奏   ·   不记录成绩":"短音点按   ·   长音按住   ·   空格暂停",34,(TempoY+gap+Dock-36)/2-14,352,28,13,Ink,true);
+                Text(g.AutoPlay?"大肥鱼自动演奏   ·   不记录成绩":"金色宽音按任一处   ·   长音按住   ·   最多双押",34,(TempoY+gap+Dock-36)/2-14,352,28,13,Ink,true);
             float bottom=Dock-57;
             Box(34,bottom,140,42,"FFFFFFDD",16);
             Text("自动演奏",39,bottom,78,42,14,Ink,true);
             Box(120,bottom+10,42,22,g.AutoPlay?"415DC1":"9AA9C5",11);
             Box(g.AutoPlay?142:122,bottom+12,18,18,"FFFFFF",9);
-            BoardButton(g.AutoPlay?"观看演奏":"开始合奏  ·  D F J K",184,bottom,202,true);
+            BoardButton(g.AutoPlay?"观看演奏":Application.isMobilePlatform?"开始合奏":"开始合奏  ·  D F J K",184,bottom,202,true);
             return;
         }
         bool paused=g.State==RagStage.Mode.Paused;
@@ -290,7 +290,7 @@ public sealed partial class PetHud
 
     // Project the four lanes from a narrow horizon to the stationary hit line.
     static float LaneWidth(float z)=>47+43*z;
-    static float LaneX(float z,int lane)=>210+(lane-1.5f)*LaneWidth(z);
+    static float LaneX(float z,float lane)=>210+(lane-1.5f)*LaneWidth(z);
     void Rail(float x,float y,float endX,float endY,float thickness,string color)
     {
         var old=GUI.matrix;
@@ -475,27 +475,40 @@ public sealed partial class PetHud
         for(int i=last-1;i>=round.First;i--){
             var n=round.Notes[i];
             if(n.state==RagNote.State.Hit||n.state==RagNote.State.Miss)continue;
-            float z=n.state==RagNote.State.Holding?1:Z(n.time),x=LaneX(Mathf.Min(1,z),n.lane),y=top+z*span,width=LaneWidth(z)*.81f;
-            string color=LaneColor[n.lane];
+            float z=n.state==RagNote.State.Holding?1:Z(n.time),x=LaneX(Mathf.Min(1,z),n.Center),y=top+z*span,width=LaneWidth(Mathf.Min(1,z))*(n.width-.19f);
+            string color=n.width>1?"FFD276":LaneColor[n.lane];
             if(n.end>n.time){
                 float tail=Z(n.end);
-                Rail(LaneX(tail,n.lane),top+tail*span,x,y,width*.32f,color);
+                Rail(LaneX(tail,n.Center),top+tail*span,x,y,width*.32f,color);
                 if(n.state==RagNote.State.Holding){
                     float light=Mathf.Repeat(g.Now*4,1);
-                    Shine(g,LaneX(Mathf.Lerp(tail,z,light),n.lane),top+span*Mathf.Lerp(tail,z,light),47,74,"FFFFFF",.86f);
+                    Shine(g,LaneX(Mathf.Lerp(tail,z,light),n.Center),top+span*Mathf.Lerp(tail,z,light),47,74,"FFFFFF",.86f);
                 }
-                Rail(LaneX(tail,n.lane),top+tail*span,x,y,3,"FFFFFFA0");
+                Rail(LaneX(tail,n.Center),top+tail*span,x,y,3,"FFFFFFA0");
             }
             Shine(g,x,y,width*1.35f,36,color,.43f);
             Box(x-width/2,y-3,width,12,"090E29AA",6);
-            var old=GUI.color;
-            GUI.color=old*C(color);
-            GUI.DrawTexture(R(x-width/2,y-7,width,15),g.NoteSkin);
-            GUI.color=old;
-            Box(x-width*.42f,y-5,width*.84f,2,"FFFFFFA8",1);
+            if(n.width>1){
+                // One uninterrupted gold cap and a single central gem denote one press.
+                Box(x-width/2,y-7,width,15,"FFBD4F",7);
+                Box(x-width/2+2,y-6,width-4,10,"FFE19B",5);
+                Box(x-width/2+5,y-5,width-10,2,"FFF9DF",1);
+                Dot(x,y,13,"C77B2E");
+                Dot(x,y,9,"FFFBE4");
+                for(int sign=-1;sign<=1;sign+=2){
+                    Rail(x+sign*17,y-3,x+sign*12,y,2,"BC7028");
+                    Rail(x+sign*17,y+3,x+sign*12,y,2,"BC7028");
+                }
+            }else{
+                var old=GUI.color;
+                GUI.color=old*C(color);
+                GUI.DrawTexture(R(x-width/2,y-7,width,15),g.NoteSkin);
+                GUI.color=old;
+                Box(x-width*.42f,y-5,width*.84f,2,"FFFFFFA8",1);
+                if(n.mask!=n.Lanes)Dot(x,y,5,"FFFFFF");
+            }
             float glint=Mathf.Repeat(g.Now*1.8f+n.lane*.21f,1);
             Box(x+width*(glint*.72f-.36f)-3,y-5,6,2,"FFFFFF",1);
-            if((n.mask&(n.mask-1))!=0)Dot(x,y,5,"FFFFFF");
             if(n.end>n.time)Box(x-7,y-1,14,3,"38326B9D",2);
         }
         for(int lane=0;lane<4;lane++)DrawBurst(g,lane,line);

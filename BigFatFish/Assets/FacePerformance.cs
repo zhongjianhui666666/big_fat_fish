@@ -40,13 +40,48 @@ public partial class FishRoom
         float winkAmount=0,cry=0,glare=0;
         var aim=Time.time<lookUntil?targetGaze:Vector2.zero;
         bool talk=false;
-        if(!InStudio&&!stage.Active&&Activity=="Idle"){
+        if(!AtGlass&&!InStudio&&!stage.Active&&Activity=="Idle"){
             if(Life.Feeling=="气鼓鼓"||Life.Feeling=="生闷气")lip=.86f;
             else if(Life.Feeling=="肚子饿"||Life.Feeling=="犯困")small=.45f;
             else smile=.68f;
         }
         if(AtGlass&&Waiting)look=Look.Doubt;
-        else if(AtGlass&&!stage.Active)look=Look.Warm;
+        else if(AtGlass&&!stage.Active){
+            // Close-ups expose seams when opposite mouth shapes are added together.
+            // Choose one resting mouth. The speech layer below can crossfade from it.
+            look=Look.Neutral;
+            float breath=Mathf.Sin(Time.time*2.6f);
+            // Brief smiling eyes, with open eyes between expressions to follow the player.
+            float beam=Mathf.SmoothStep(0,1,(Mathf.Sin(Time.time*1.47f)-.62f)*4);
+            switch(Life.Feeling){
+                case "气鼓鼓":
+                    lip=.88f;glare=.72f;flush=.85f;aim=new Vector2(.26f,-.08f);break;
+                case "生闷气":
+                    lip=.74f;glare=.41f;flush=.58f;aim=new Vector2(-.58f,-.21f);break;
+                case "不满":
+                    lip=.59f;glare=.28f;flush=.42f;aim=Vector2.down*.28f;break;
+                case "肚子饿":
+                    oo=.48f+.06f*breath;flush=.46f;aim=Vector2.down*.52f;break;
+                case "犯困":
+                    close=Mathf.Max(close,.48f+.09f*breath);small=.28f+.06f*breath;flush=.36f;break;
+                case "心虚":
+                    lip=.36f;flush=.77f;aim=new Vector2(.52f*Mathf.Sin(Time.time*1.8f),-.32f);break;
+                case "好奇":
+                    oh=.58f;aim=new Vector2(.24f*breath,.11f);flush=.4f;break;
+                case "开心":
+                    smile=.94f;flush=.72f;break;
+                case "超开心":
+                    laugh=.79f+.12f*beam;flush=.92f;joy=beam;break;
+                case "得意":
+                    teeth=.8f;flush=.6f;aim=new Vector2(.32f,.1f);break;
+                case "精神":
+                    laugh=.68f;flush=.56f;aim=Vector2.up*.12f;break;
+                case "满足":
+                    smile=.86f;joy=beam;flush=.81f;break;
+                default:
+                    smile=.77f;flush=.43f;break;
+            }
+        }
         switch(look){
             case Look.Wonder:oh=.98f;aim=Vector2.up*.17f;break;
             case Look.Glare:glare=1;break;

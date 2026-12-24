@@ -57,7 +57,43 @@ public sealed class RagScore
     // Reserve lanes through the end of a hold, and leave a release gap before reusing them.
     public List<RagNote> Chart(int level)
     {
-        if(piece!="Entertainer")return RagPatterns.Arrange(this,piece,level);
+        var notes=piece=="Entertainer"?Entertainer(level):RagPatterns.Arrange(this,piece,level);
+        // Authored chords are sorted by time then lane. Keep their original mask for acting.
+        int write=0;
+        for(int i=0;i<notes.Count;){
+            var n=notes[i++];
+            // Only 3- and 4-key chords change. An adjacent pair remains two notes.
+            if(n.mask==7||n.mask==11||n.mask==13||n.mask==14||n.mask==15){
+                while(i<notes.Count&&notes[i].time==n.time&&notes[i].lane==n.lane+n.width){
+                    n.width++;
+                    n.end=Math.Max(n.end,notes[i++].end);
+                }
+            }
+            notes[write++]=n;
+        }
+        notes.RemoveRange(write,notes.Count-write);
+
+        // Reserve a thumb for a hold. Release before another hold, a pair, or a
+        // retrigger anywhere inside its footprint. Keep releases on the beat grid.
+        for(int i=0;i<notes.Count;i++){
+            var n=notes[i];
+            if(n.end<=n.time)continue;
+            for(int j=i+1;j<notes.Count&&notes[j].time<n.end+2*Step;j++){
+                var next=notes[j];
+                if(next.time==n.time)continue;
+                bool pair=j+1<notes.Count&&notes[j+1].time==next.time;
+                bool sharesLane=(n.Lanes&next.Lanes)!=0;
+                if(sharesLane||next.time<=n.end&&(pair||next.end>next.time)){
+                    n.end=Math.Min(n.end,next.time-2*Step);
+                    if(n.end-n.time<3*Step-.001f)n.end=n.time;
+                    break;
+                }
+            }
+        }
+        return notes;
+    }
+    List<RagNote> Entertainer(int level)
+    {
         var chart=new List<RagNote>();
         int[] free=new int[4];
         int[] pairs={3,12,5,10,9,6},triples={7,14,11,13};
@@ -102,7 +138,11 @@ public sealed class RagScore
 public sealed class RagNote
 {
     public float time,end;
-    public int lane,mask;
+    public int lane,mask,width=1;
+    public int Lanes=>((1<<width)-1)<<lane;
+    public float Center=>lane+(width-1)*.5f;
+    public bool Contains(int key)=>key>=lane&&key<lane+width;
+    internal int contact=-1;
     public enum State { Waiting,Holding,Hit,Miss }
     public State state;
     internal bool perfect,early;
@@ -132,9 +172,9 @@ public sealed class RagRound
     public event Action<RagHit> Judged;
     void Signal(RagNote n,RagGrade grade,float now,bool tail=false)
     {
-        var hit=new RagHit{grade=grade,lane=n.lane,at=now,early=n.early,tail=tail,offset=n.offset};
-        for(int bits=n.mask;bits!=0;bits&=bits-1)hit.keys++;
-        Hits[n.lane]=hit;
+        var hit=new RagHit{grade=grade,lane=n.contact<0?n.lane:n.contact,at=now,early=n.early,tail=tail,offset=n.offset};
+        hit.keys=n.mask==n.Lanes?1:2;
+        Hits[hit.lane]=hit;
         Judged?.Invoke(hit);
     }
     public int Score=>(int)Math.Round((Perfect+Good*.65)*1000000/Notes.Count);
@@ -193,14 +233,14 @@ public sealed class RagRound
         float distance=float.PositiveInfinity;
         for(int i=First;i<Notes.Count&&Notes[i].time<=now+Window;i++){
             var n=Notes[i];
-            if(n.lane!=lane||n.state!=RagNote.State.Waiting)continue;
+            if(!n.Contains(lane)||n.state!=RagNote.State.Waiting)continue;
             float error=Math.Abs(n.time-now);
             if(error<distance){distance=error;best=i;}
         }
         if(best<0)return false;
         for(int i=First;i<best;i++){
             var older=Notes[i];
-            if(older.lane==lane&&older.state==RagNote.State.Waiting)Finish(older,false,now);
+            if(older.Contains(lane)&&older.state==RagNote.State.Waiting)Finish(older,false,now);
         }
         {
             var n=Notes[best];
@@ -208,7 +248,8 @@ public sealed class RagRound
             n.offset=(int)Math.Round(1000*distance);
             n.perfect=distance<=PerfectWindow;
             if(group!=n.time){group=n.time;chord=0;}
-            chord|=1<<lane;
+            n.contact=lane;
+            chord|=n.Lanes;
             Reaction=chord;ReactionAt=now;
             if(n.end>n.time){
                 held[lane]=n;n.state=RagNote.State.Holding;
