@@ -137,17 +137,88 @@ public sealed class SketchPad
         for(int i=1;i<path.Length;i++)Line(path[i-1],path[i],ink,radius);
     }
 
-    // Walk the authored polyline by length so long lines and curves share one pen speed.
+    // Arc length, independent of how densely an SVG curve was sampled.
+    readonly struct Timing
+    {
+        public readonly float length,duration,pause,skew;
+        public Timing(float length,float duration,float pause,float skew)
+        {
+            this.length=length;this.duration=duration;this.pause=pause;this.skew=skew;
+        }
+    }
+    readonly List<Timing> timings=new List<Timing>();
+    System.Random pen;
+    float seconds,progress,totalTime,rate;
+    Vector2 liftFrom;
+    public bool Lifted=>stroke<timings.Count&&seconds<timings[stroke].pause;
+    public void BeginDrawing(int seed)
+    {
+        Restart();
+        pen=new System.Random(seed);
+    }
+    void Plan(List<SketchWord.Stroke> strokes,bool live)
+    {
+        // Draw randomness once on arrival. Frame rate and later packets cannot change a stroke.
+        for(int index=timings.Count;index<strokes.Count;index++){
+            var path=strokes[index].Points;
+            float length=0;
+            for(int i=1;i<path.Length;i++)length+=Mathf.Max(.01f,Vector2.Distance(path[i-1],path[i]));
+            float factor=.82f+.36f*(float)pen.NextDouble();
+            float duration=(.105f+length/115f+Mathf.Sqrt(length)*.016f)*factor;
+            float gap=index==0?0:Vector2.Distance(path[0],strokes[index-1].Points[strokes[index-1].Points.Length-1]);
+            float pause=index==0?0:.055f+.095f*(float)pen.NextDouble()+Mathf.Min(.16f,gap*.001f);
+            timings.Add(new Timing(length,duration,pause,(float)pen.NextDouble()*.52f-.26f));
+            totalTime+=duration+pause;
+        }
+        rate=live?Mathf.Max(1,totalTime/32):totalTime/Mathf.Clamp(totalTime*1.35f,14,32);
+    }
+    public void Animate(List<SketchWord.Stroke> strokes,float dt,float elapsed,bool live)
+    {
+        if(timings.Count<strokes.Count)Plan(strokes,live);
+        if(!Drawing(strokes))return;
+        // Aim to finish a late batch by second 52, leaving time for a final guess.
+        float remaining=totalTime-progress;
+        float pace=Mathf.Max(rate,remaining/Mathf.Max(.1f,52-elapsed+dt));
+        float budget=dt*pace;
+        while(budget>0&&Drawing(strokes)){
+            var part=timings[stroke];
+            float end=part.pause+part.duration;
+            float step=Mathf.Min(end-seconds,budget);
+            float previous=seconds;
+            seconds+=step;budget-=step;progress+=step;
+            if(seconds<part.pause){
+                float u=seconds/part.pause;
+                Tip=Vector2.Lerp(liftFrom,strokes[stroke].Points[0],Mathf.SmoothStep(0,1,u));
+                Tip+=Vector2.down*(5*Mathf.Sin(Mathf.PI*u));
+                break;
+            }
+            float Ease(float time){
+                float t=Mathf.Clamp01((time-part.pause)/part.duration);
+                t+=part.skew*t*(1-t);
+                return t*t*(3-2*t);
+            }
+            bool finish=seconds>=end;
+            float distance=finish?float.MaxValue:(Ease(seconds)-Ease(previous))*part.length;
+            int current=stroke;
+            AdvanceTo(strokes,distance,current+1);
+            if(current==stroke)break;
+            liftFrom=Tip;seconds=0;
+        }
+    }
     int stroke,segment;
     float fraction;
     public Vector2 Tip {get;private set;}
     public bool Drawing(SketchWord word)=>Drawing(word.Art);
     public bool Drawing(List<SketchWord.Stroke> strokes)=>stroke<strokes.Count;
-    public void Restart(){Clear(true);stroke=0;segment=1;fraction=0;}
+    public void Restart(){
+        Clear(true);stroke=0;segment=1;fraction=0;
+        timings.Clear();seconds=progress=totalTime=0;Tip=Vector2.zero;
+    }
     public void Advance(SketchWord word,float distance)=>Advance(word.Art,distance);
-    public void Advance(List<SketchWord.Stroke> strokes,float distance)
+    public void Advance(List<SketchWord.Stroke> strokes,float distance)=>AdvanceTo(strokes,distance,strokes.Count);
+    void AdvanceTo(List<SketchWord.Stroke> strokes,float distance,int limit)
     {
-        while(distance>0&&Drawing(strokes)){
+        while(distance>0&&stroke<limit){
             var part=strokes[stroke];
             var a=part.Points[segment-1];var b=part.Points[segment];
             float length=Mathf.Max(.01f,Vector2.Distance(a,b));
@@ -175,6 +246,12 @@ public sealed class SketchPad
         return mask;
     }
     static readonly Dictionary<SketchWord,bool[]> references=new Dictionary<SketchWord,bool[]>();
+    internal static bool Cached(SketchWord word)=>references.ContainsKey(word);
+    internal bool[] Cache(SketchWord word)
+    {
+        Restart();Advance(word,float.MaxValue);
+        return references[word]=Signature();
+    }
     public string Closest(int group,HashSet<string> skipped)
     {
         var sample=Signature();
@@ -186,8 +263,7 @@ public sealed class SketchPad
             if(word.Group!=group||skipped.Contains(word.Name))continue;
             if(!references.TryGetValue(word,out var mask)){
                 if(temp==null)temp=new SketchPad();
-                temp.Restart();temp.Advance(word,float.MaxValue);
-                references[word]=mask=temp.Signature();
+                mask=temp.Cache(word);
             }
             int both=0,total=0;
             for(int i=0;i<sample.Length;i++){

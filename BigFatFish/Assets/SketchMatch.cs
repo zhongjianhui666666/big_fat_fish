@@ -64,9 +64,10 @@ internal sealed class SketchMatch : IDisposable
     internal int Finger=-1;
     internal Vector2 Start,Previous;
     UnityWebRequest pending;
-    float speed;
+    readonly System.Random penSeeds=new System.Random();
     internal float TurnStart;
-    int attempts;
+    int attempts,referenceCursor;
+    SketchPad referencePad;
     internal SketchMatch(FishRoom owner){room=owner;Online=room.Connected&&!room.Checking;Image.wrapMode=TextureWrapMode.Clamp;}
     void Cancel()
     {
@@ -101,17 +102,15 @@ internal sealed class SketchMatch : IDisposable
         foreach(var w in SketchWord.All)if(w.Group==Word.Group&&w!=Word)Options.Add(w.Name);
         Shuffle(Options);Options.RemoveRange(3,Options.Count-3);Options.Add(Word.Name);Shuffle(Options);
         Turn++;Elapsed=0;TurnStart=Changed=Time.unscaledTime;attempts=Popup=Tool=0;Finger=-1;
-        Done=Won=Choices=Paused=Local=false;InputText="";Pad.Restart();
+        Done=Won=Choices=Paused=Local=false;InputText="";referenceCursor=0;
         stream=null;Failed=false;
         if(!PlayerDraws&&Online){DrawOnline();return;}
-        speed=0;
-        foreach(var part in Word.Art)for(int i=1;i<part.Points.Length;i++)speed+=Vector2.Distance(part.Points[i-1],part.Points[i]);
-        speed/=Mathf.Clamp(speed/65,14,32);
+        Pad.BeginDrawing(penSeeds.Next());
         React(PlayerDraws?Show.Curious:Show.Draw,PlayerDraws?"你画吧，我仔细看！":"换我画啦，猜猜看！");
     }
     internal void DrawOnline()
     {
-        Cancel();Pad.Restart();Elapsed=0;Failed=false;Paused=false;
+        Cancel();Pad.BeginDrawing(penSeeds.Next());Elapsed=0;Failed=false;Paused=false;
         stream=new SketchStream();
         pending=room.SketchRequest(PetDialogue.DrawingPayload(SketchWord.Groups[Word.Group],Word.Name),stream);
         if(pending==null){Failed=true;return;}
@@ -187,9 +186,18 @@ internal sealed class SketchMatch : IDisposable
         if(Elapsed>=60){Elapsed=60;Finish(false);return;}
         if(before!=HintCount){Changed=Time.unscaledTime;room.Perform(Show.Curious);}
         if(!PlayerDraws){
-            float pace=stream==null?speed:Mathf.Clamp(stream.Length/25f,56,280);
-            Pad.Advance(Art,dt*pace);
+            Pad.Animate(Art,dt,Elapsed,stream!=null);
             return;
+        }
+        // Warm at most one reference per frame instead of rasterizing an entire group on first guess.
+        if(!Online||Local){
+            while(referenceCursor<SketchWord.All.Length){
+                var next=SketchWord.All[referenceCursor++];
+                if(next.Group!=Word.Group||SketchPad.Cached(next))continue;
+                if(referencePad==null)referencePad=new SketchPad();
+                referencePad.Cache(next);
+                break;
+            }
         }
         if(pending!=null){
             if(!pending.isDone)return;

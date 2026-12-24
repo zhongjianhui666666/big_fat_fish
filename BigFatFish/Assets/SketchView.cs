@@ -5,7 +5,7 @@ public sealed partial class PetHud
     internal SketchMatch sketch {get;private set;}
     bool SketchPlaying=>Current==Panel.Sketch&&sketch!=null&&sketch.Turn>0;
     static readonly string[] SketchTools={"画笔","填充","图形","橡皮","撤销","清空"};
-    static readonly string[] SketchExamples={"水果 · 动物","四字故事","古今中外","芯片 · 网络","图形 · 定理","30 道题"};
+    static readonly string[] SketchExamples={"水果 · 动物","四字故事","古今中外","芯片 · 网络","图形 · 定理","五类题库"};
     static readonly int[] SketchSizes={2,4,7,11};
     static readonly string[] SketchTints={"FDE4E9","FFF0CE","D8F3F0","E8E2FF","DDEBFF","E3EAF6"};
     float SketchBottom=>Dock-12;
@@ -168,7 +168,9 @@ public sealed partial class PetHud
     }
     void SketchSetup(SketchMatch g)
     {
-        BoardHeader("你画鱼猜  ·  选题库");
+        int selected=0;
+        foreach(var word in SketchWord.All)if((g.Groups&(1<<word.Group))!=0)selected++;
+        BoardHeader("选题库  ·  "+selected+" / "+SketchWord.All.Length);
         float bounce=Mathf.Sin(Mathf.Clamp01((Time.unscaledTime-g.Changed)*5)*Mathf.PI);
         for(int i=0;i<6;i++){
             bool on=i==5?g.Groups==31:(g.Groups&(1<<i))!=0;
@@ -227,7 +229,8 @@ public sealed partial class PetHud
         GUI.DrawTexture(R(x,y,w,h),g.Image);
         if(!g.PlayerDraws&&g.Pad.Drawing(g.Art)&&!overlay){
             float tx=x+g.Pad.Tip.x*w/320,ty=y+g.Pad.Tip.y*h/180;
-            Dot(tx,ty,14,"4E62BC38");Dot(tx,ty,7,"F7AE43");Dot(tx,ty,3,"FFFFFF");
+            Dot(tx,ty,g.Pad.Lifted?18:14,"4E62BC38");
+            Dot(tx,ty,7,g.Pad.Lifted?"F7AE4388":"F7AE43");Dot(tx,ty,3,"FFFFFF");
         }
         if(g.Preparing&&!g.Paused){
             float cy=paper.center.y;
