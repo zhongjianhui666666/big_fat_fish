@@ -124,7 +124,8 @@ public sealed partial class PetHud
             if(e.type==EventType.Repaint&&draft.Length==0&&GUI.GetNameOfFocusedControl()!="composer")
                 Text(Photo?"想问问这张图？":Deep?"想一起研究什么？":"跟大肥鱼说点什么…",75,Dock-65,244,36,13,Muted,false,TextAnchor.MiddleLeft);
         }
-        if(e.type==EventType.Repaint&&(Current!=Panel.Rhythm||!MusicGame.Live))Navigation();
+        if(Current==Panel.Sketch)SketchField(e);
+        if(e.type==EventType.Repaint&&!SketchPlaying&&(Current!=Panel.Rhythm||!MusicGame.Live))Navigation();
     }
     void DrawChatPage(float y,float height)
     {

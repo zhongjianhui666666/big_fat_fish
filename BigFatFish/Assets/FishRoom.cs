@@ -193,7 +193,7 @@ public partial class FishRoom : MonoBehaviour
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
-        if(value){hud?.MusicGame?.PauseSong();hud?.PauseGomoku();Echo?.Stop();Release(Vector2.zero,true);Save();}
+        if(value){hud?.MusicGame?.PauseSong();hud?.PauseGomoku();hud?.PauseSketch();Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
     void OnApplicationQuit()=>Save();
@@ -427,7 +427,8 @@ public partial class FishRoom : MonoBehaviour
         }
         if(Input.GetKeyDown(KeyCode.Escape)){if(hud.IsOpen)hud.Back();else Application.Quit();}
         if(hud.Current==PetHud.Panel.Gomoku&&Activity!="Idle")hud.Back();
-        if(hud.Current==PetHud.Panel.Rhythm)hud.MusicInput();
+        if(hud.Current==PetHud.Panel.Sketch)hud.SketchInput();
+        else if(hud.Current==PetHud.Panel.Rhythm)hud.MusicInput();
         else if(Input.touchCount>0)
         {
             var t=Input.GetTouch(0);

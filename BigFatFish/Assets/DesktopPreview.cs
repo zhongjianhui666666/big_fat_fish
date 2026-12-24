@@ -739,6 +739,29 @@ public class DesktopPreview : MonoBehaviour
                 room.FaceIcon==portrait&&room.Memory.recent.Count==turns;
             VerifyGame(glass,"frost created");
             VerifyGame(portrait&&SamePanel(PetHud.Panel.Games),"portrait created");
+            yield return PickGame(4,PetHud.Panel.Sketch);
+            var drawing=room.Hud.sketch;
+            if(drawing==null){Application.Quit(1);yield break;}
+            drawing.Groups=16;drawing.Next();
+            VerifyGame(drawing.PlayerDraws&&drawing.Word.Group==4&&!drawing.Online,"sketch selection");
+            var firstWord=drawing.Word;
+            drawing.Tick(20);
+            VerifyGame(drawing.HintCount==1&&drawing.Clues==firstWord.First,"first clue");
+            drawing.Pause();drawing.Tick(30);
+            VerifyGame(drawing.Elapsed==20,"sketch pause");
+            drawing.Paused=false;drawing.Tick(20);
+            VerifyGame(drawing.HintCount==2&&drawing.Clues.Contains(firstWord.Second),"second clue");
+            drawing.Pad.Advance(firstWord,10000);drawing.Tick(9);
+            VerifyGame(drawing.Done&&drawing.Fish==1,"offline picture guess");
+            drawing.Next();drawing.Tick(15);
+            VerifyGame(!drawing.PlayerDraws&&drawing.Word!=firstWord&&drawing.Pad.Signature()!=null,"fish drawing");
+            drawing.Guess(drawing.Word.Name);
+            VerifyGame(drawing.Won&&drawing.Player==1,"player guess");
+            drawing.Next();drawing.Tick(60);
+            VerifyGame(drawing.Done&&!drawing.Won&&drawing.Fish==1,"sketch timeout");
+            room.Hud.Back();room.Hud.Back();
+            VerifyGame(SamePanel(PetHud.Panel.Games)&&room.Hud.sketch==null,"leave sketch");
+
             Swipe(false,true);
             yield return new WaitForSeconds(.65f);
             VerifyGame(SamePanel(PetHud.Panel.Games),"cancel swipe");

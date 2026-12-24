@@ -2,9 +2,9 @@ using UnityEngine;
 
 public sealed partial class PetHud
 {
-    internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku||Current==Panel.Rhythm;
+    internal bool OnBoard=>Current==Panel.Board||Current==Panel.Gomoku||Current==Panel.Rhythm||Current==Panel.Sketch;
     internal bool OnGlass=>GlassTab(Current);
-    static bool GlassTab(Panel panel)=>panel==Panel.Feed||panel==Panel.Chat||panel==Panel.Games||panel==Panel.Diary||panel==Panel.Settings||panel==Panel.Gomoku||panel==Panel.Board||panel==Panel.Rhythm;
+    static bool GlassTab(Panel panel)=>panel==Panel.Feed||panel==Panel.Chat||panel==Panel.Games||panel==Panel.Diary||panel==Panel.Settings||panel==Panel.Gomoku||panel==Panel.Board||panel==Panel.Rhythm||panel==Panel.Sketch;
     float pageOffset,pageVelocity,drawer;
     bool drawerOpen;
     int topicPage;
@@ -76,7 +76,7 @@ public sealed partial class PetHud
     Vector2 pressPoint;
     int selectedCard=-1;
     internal bool GlassReady=>!closing&&rise==1&&pageOffset==PageGoal;
-    static int Slot(Panel tab)=>tab==Panel.Board||tab==Panel.Gomoku||tab==Panel.Rhythm?1:(int)tab-(int)Panel.Chat;
+    static int Slot(Panel tab)=>tab==Panel.Board||tab==Panel.Gomoku||tab==Panel.Rhythm||tab==Panel.Sketch?1:(int)tab-(int)Panel.Chat;
     float PageGoal=>Slot(Current);
     bool drawerGesture,bookGesture;
     void EnterPage(Panel tab){
@@ -94,7 +94,7 @@ public sealed partial class PetHud
         if(closing||!GlassTab(tab))return;
         CancelGlassGesture();
         CloseTopics();if(Current==tab)return;
-        if(tab==Panel.Board||tab==Panel.Gomoku||tab==Panel.Rhythm){
+        if(tab==Panel.Board||tab==Panel.Gomoku||tab==Panel.Rhythm||tab==Panel.Sketch){
             liftGoal=0;
             pageOffset=1;
             pageVelocity=0;
@@ -123,7 +123,7 @@ public sealed partial class PetHud
         GUI.BeginGroup(clip);
         oy-=clip.y;
         ox-=clip.x;
-        if(OnBoard){inHeader=true;if(Current==Panel.Rhythm)DrawMusic();else DrawBoardPage();}
+        if(OnBoard){inHeader=true;if(Current==Panel.Sketch)DrawSketch();else if(Current==Panel.Rhythm)DrawMusic();else DrawBoardPage();}
         else{
             inHeader=true;
             for(int i=-1;i<=3;i++){
@@ -226,8 +226,10 @@ public sealed partial class PetHud
     {
         float space=Dock-8-Rest-36;
         float gap=Mathf.Clamp(space*.035f,7,14);
-        float row=Mathf.Min(224,(space-3*gap)*.5f);
+        float banner=Mathf.Clamp(space*.19f,44,78);
+        float row=Mathf.Min(224,(space-4*gap-banner)*.5f);
         float y=Rest+36+gap;
+        if(index==4)return new Rect(29,y+2*(row+gap),362,banner);
         return new Rect(29+(index%2)*186,y+(index/2)*(row+gap),176,row);
     }
     internal Vector2 GameCardCenter(int index)
@@ -238,11 +240,12 @@ public sealed partial class PetHud
     int GameAt(Vector2 pos)
     {
         var local=new Vector2((pos.x-ox)/unit,(pos.y-oy)/unit);
-        for(int i=0;i<4;i++)if(GameCard(i).Contains(local))return i;
+        for(int i=0;i<5;i++)if(GameCard(i).Contains(local))return i;
         return -1;
     }
     void LaunchGame(int index)
     {
+        if(index==4){sketch=new SketchMatch(room);sketch.Setup();Open(Panel.Sketch);return;}
         if(index==3){
             if(!MusicGame)MusicGame=room.gameObject.AddComponent<RagStage>();
             MusicGame.Open(room);
@@ -272,6 +275,7 @@ public sealed partial class PetHud
             if(height>=150)Text(i==0?"三档难度 · 连五获胜":i==1?"轮流落子 · 三点一线":i==2?"和我一起接住三颗星":"四轨合奏 · 6 首",x+14,t+art+35,150,21,12,Muted,false,TextAnchor.MiddleLeft);
             CardArrow(x+width-24,t+art+25);
         }
+        SketchBanner(GameCard(4),pressed==4);
         oy=old;
     }
     void CardArrow(float x,float y)
