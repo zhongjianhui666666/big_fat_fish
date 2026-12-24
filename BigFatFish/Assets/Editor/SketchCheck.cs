@@ -9,6 +9,9 @@ public static class SketchCheck
     {
         string prompt=PetDialogue.DrawingPayload("常见事物","西瓜");
         Check(prompt.Contains("\"stream\":true")&&prompt.Contains("西瓜")&&prompt.Contains("deepseek-flash"),"request");
+        string scene=PetDialogue.DrawingPayload("历史人物","杜甫");
+        Check(scene.Contains("茅屋")&&scene.Contains("手腕")&&!scene.Contains("诗圣"),"scene direction");
+        Check(prompt.Contains("\"disabled\"")&&!prompt.Contains("reasoning_effort"),"quick");
         var stream=new SketchStream();
         void Send(string text){
             var evt="data: {\"choices\":[{\"delta\":{\"content\":\""+text+"\"}}]}\r\n\r\n";
@@ -61,6 +64,11 @@ public static class SketchCheck
         foreach(var w in SketchWord.All){
             Check(names.Add(w.Name)&&w.Matches(w.Name)&&!w.Matches(""),w.Name);
             Check(w.First!=w.Second&&w.First.Length>0&&w.Second.Length>0,"hint");
+            Check(w.Brief.Length>10&&w.First.Length+w.Second.Length<=34,"brief and hint length "+w.Name);
+            foreach(var hint in new[]{w.First,w.Second}){
+                for(int i=0;i<hint.Length;i++)for(int j=i+1;j<=hint.Length;j++)
+                    Check(!w.Matches(hint.Substring(i,j-i)),"answer in hint "+w.Name);
+            }
             groups[w.Group]++;
             foreach(var stroke in w.Art){
                 Check(stroke.Ink>0&&stroke.Ink<SketchPad.Colors.Length&&stroke.Points.Length>=2,w.Name);

@@ -1,6 +1,6 @@
 # Game · 小游戏
 
-**当前**　2026-12-24，codex/game 你画鱼猜笔触与题库扩充基于 83b1db1。游戏页保留原有四张卡片，底部增加「你画鱼猜」横卡。
+**当前**　2026-12-24，codex/game 你画鱼猜绘图与提示改进基于 f627580。游戏页保留原有四张卡片，底部增加「你画鱼猜」横卡。
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
 - **已完成**　四轨节奏钢琴，共 6 首。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
@@ -12,18 +12,20 @@
 
 ## 你画鱼猜
 
-- [题库与分笔画图稿](../../BigFatFish/Assets/SketchDeck.cs) 包含常见事物、成语、历史人物、数码科技、数学概念，每组 30 题，共 150 题。菜单显示勾选题数。玩家勾选后洗牌，当前题包用完再重排。每题含答案、可选别名、两句提示和一张分笔画图稿。
+- [题库与分笔画图稿](../../BigFatFish/Assets/SketchDeck.cs) 包含常见事物、成语、历史人物、数码科技、数学概念，每组 30 题，共 150 题。菜单显示勾选题数。玩家勾选后洗牌，当前题包用完再重排。每题含答案、可选别名、两句提示、绘图专用构图说明及离线图稿。玩家提示先给生活情境，再给间接线索。避免直接给称号、原诗、公式、具体作品名。SketchCheck.Run 检查提示中是否出现本题答案或别名，隐含线索难度仍需人工判断。
+- 在线绘图使用 DeepSeek Flash 快画，关闭思考。模型收到构图说明，按主体、连接位置、关键细节安排笔画，不设最低笔数。构图说明不显示给玩家，也不进入猜画请求。历史人物和成语额外约束手、脚和道具连接。
+- 真实 API 小样本测试（独立脚本发请求，Unity 回放）。自行车、杜甫、守株待兔、无人机、圆锥、猫各做一组前后对比，原版六张逐个统计 SVG 元素和 Unity 笔数一致。新构图下圆锥的额外线条和无人机缺桨问题在该轮消失。人物和成语加上关节约束又做两题对比，快画首个完整图形约 0.66 / 0.81 秒，低强度思考约 14.37 / 37.79 秒，高强度两次用尽 4800 个输出 token 而无图。按用户要求未保留思考选项。见本地 build/rag/SketchComparison.html，测试材料不入库。最终版 SketchCheck.Run、Windows 构建和 -gameCheck 均通过，见 build/sketch-quality-final.log、sketch-quality-build.log、sketch-quality-game.log。
 - 在线与离线共用 SketchPad.Animate。按整笔弧长推进，缓入缓出，单笔的用时、速度峰值位置和抬笔停顿由本轮随机种子决定，只在收到笔画时采样。抬笔时移动笔尖，不在画布留下连线。离线图稿按总长度分配约 14 至 32 秒，流式迟到时按剩余时间加速，目标在第 52 秒前收笔。暂停不推进，玩家手绘继续直接跟手。
 - 离线猜题按当前题库每帧最多准备一张参考轮廓，匹配时只比较所属分类。缓存保留归一化轮廓，不保存玩家图像。
 - [回合](../../BigFatFish/Assets/SketchMatch.cs) 开局选择「我先画」或「鱼先画」，点交换后轮流作画。每轮 60 秒，剩 40、20 秒时给出提示。玩家猜题可输入文字或切换四选一。按猜中次数分别计数，重新选题库时清零。大肥鱼作画时使用 Perform 和 Say。仅在开启记录时通过 PetLife.Note 写入角色、题目和结果，不保存画布。
-- 联网时大肥鱼每轮按题库类别和题目发出一次 [DeepSeek 流式请求](https://api-docs.deepseek.com/api/create-chat-completion)，不带预绘图稿、聊天、玩家画布或历史答案。手动重试会另发一次请求并可能计费。仅离线模式使用原预绘路径。在线失败可重画或跳过，不自动切换预绘图。
+- 联网时大肥鱼每轮按题库类别、题目和构图说明发出一次 [DeepSeek 流式请求](https://api-docs.deepseek.com/api/create-chat-completion)，不带预绘图稿、聊天、玩家画布或历史答案。手动重试会另发一次请求并可能计费。仅离线模式使用原预绘路径。在线失败可重画或跳过，不自动切换预绘图。
 - [SketchStream](../../BigFatFish/Assets/SketchStream.cs) 增量解码 UTF-8 和 SSE。每帧最多导入一个完整的自闭合 SVG 几何元素，复用 Unity Vector Graphics 提取轮廓，在 320×180 逻辑坐标内将曲线采样为画板笔画，颜色贴近本地调色板。支持 path、line、circle、ellipse、rect、polyline、polygon，不执行脚本、文字、变换或引用。限制响应字节、元素、坐标、笔数与总路径长度。首笔前不扣猜题时间，暂停时停笔停表，已开始的生成请求可继续接收，退出或换局取消。
 - [画板](../../BigFatFish/Assets/SketchPad.cs) 为 480×270 调色板位图。11 色、4 档笔宽、橡皮、非递归填充、16 种可拖拽图形、清空和 12 步撤销。仅脏帧更新纹理。[界面](../../BigFatFish/Assets/SketchView.cs) 使用现有毛玻璃，暂停或结束后可重选题库。接入 GameCards、PetHud、FishRoom、GlassChat 和 DesktopPreview 的小游戏路径。
 - 配有现有密钥时默认开启 [DeepSeek Flash 视觉](https://api-docs.deepseek.com/guides/vision/)，开局可关。大肥鱼猜图在第 8、28、48 秒起择机发送非空画布，单轮至多 3 次，串行异步，单次超时 9 秒。仅发送画布 PNG、题库类别、已揭晓提示与本轮此前的猜测。答案留在本地比对，不拼接对话或用户记忆。暂停、换局、退出取消未完成的猜图请求。无密钥、关闭联网或请求失败时使用本地轮廓匹配，抽象题与自由画法的识别能力有限。
 - 本次测试见 build/pen-final.log。SketchCheck.Run 覆盖 150 题名称、提示、坐标、绘制时限、参考图自匹配、逐笔变速、不同随机种子、帧率一致性与迟到追加笔画。参考图自匹配仅验证模板可区分，不代表手绘识别率。Windows 构建和 -gameCheck 退出 0，失败 0 项，见 build/pen-build.log 和 build/pen-game.log。
 - 早期 Unity 2022.3 独立副本 build/rag 验证。SketchCheck.Run 通过 30 题图稿、参考图自匹配、16 图形、填充撤销及请求与模拟回复检查。Play Mode 查看题库、画板、图形选单、猜题与结算。Windows 构建成功，-gameCheck 覆盖选题、两次提示、暂停、双向猜画、超时和退出，-rhythmCheck 回归通过，均失败 0 项。见 build/sketch-final.log、sketch-tall.log、sketch-build.log、sketch-game.log、sketch-rhythm.log。
 - 流式专项覆盖分字节的 UTF-8、跨包曲线、闭合圆、动态追加、危险属性拒绝。Play Mode 在独立副本通过 UnityWebRequest 读取本地模拟的 8 笔 SSE，检查首笔前不耗时、逐笔绘制与结算。见 build/svg-live.log、build/rag/svgLive4.png 至 svgLive7.png。Windows 构建与 -gameCheck 退出 0，失败 0 项，见 build/svg-build.log、svg-game.log。
-- 未用真实密钥联调，未验证线上命中率、费用或 Android 真机触摸和输入法。测试模式不发出识图请求。
+- 已单独实测线上绘图，尚未验证联网猜图命中率或 Android 真机触摸和输入法。游戏自动化测试仍不发送联网请求。
 
 ## 自动演奏与选曲滚动
 

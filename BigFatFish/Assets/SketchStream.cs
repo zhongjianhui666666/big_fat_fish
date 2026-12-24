@@ -13,13 +13,21 @@ public static partial class PetDialogue
     [Serializable] class DrawingRequest : Request { public bool stream=true; }
     public static string DrawingPayload(string topic,string word)
     {
-        const string rules="你是大肥鱼，正和玩家玩你画我猜。直接输出一幅原创、可爱、有辨识度的简笔画 SVG。只输出 <svg viewBox=\"0 0 320 180\"> 到 </svg>，不用代码围栏或说明。"+
-            "白纸，主体居中，留 10 像素边距。先勾大轮廓，再画特征细节，最后点缀。用 8 至 22 笔，每笔一个自闭合元素，按真实落笔顺序，每笔单独一行。"+
-            "只用 path、line、circle、ellipse、rect、polyline、polygon。路径用 M L Q C Z 绝对坐标。每笔直接指定 stroke 为六位十六进制色，fill=\"none\"。"+
-            "主线用 #30395B，搭配 #EE5778 #F49A31 #28AA81 #4168DE 等。禁止文字、数字标签、答案、背景、分组、变换、脚本、样式、引用和外链。成语画故事，人物画标志性物品或事件。";
-        return JsonUtility.ToJson(new DrawingRequest{max_tokens=2100,messages=new[]{
-            new Message{role="system",content=rules},new Message{role="user",content=topic+"，请画："+word}
-        }});
+        const string rules="你是大肥鱼，在玩你画我猜。做一幅让人一眼能读懂的极简彩色线稿。只输出 <svg viewBox=\"0 0 320 180\"> 到 </svg>，不要代码围栏和说明。"+
+            "先在心里安排轮廓和连接点，不输出思考。坐标原点在左上，向下为正。主体尽量大，四边留12像素。按题目构图，只画要求的物件。"+
+            "画面全透明，后画的轮廓遮不住前面的线。相邻物件留白；身体从头下方开始，耳朵和四肢直接接到轮廓上。共用的端点复用同一坐标；左右对称时镜像坐标。"+
+            "先画主体剪影，再添最关键的细节。每一笔必须对猜题有用，画完就停，不设最低笔数，最多24个元素。不要装饰、悬空短线、速度线、腮红、背景、拟人表情或无关小点。"+
+            "每笔一行，只用自闭合 path、line、circle、ellipse、rect、polyline、polygon，路径用绝对坐标 M L Q C Z。每笔都写 fill=\"none\" 和 stroke=\"#30395B\"，只用一两种强调色 #4168DE #EE5778 #28AA81 #F49A31。"+
+            "禁止文字、答案、数字标签、分组、变换、样式、脚本和引用。";
+        var card=Array.Find(SketchWord.All,w=>w.Name==word&&SketchWord.Groups[w.Group]==topic);
+        string brief=card==null?"突出最有辨识度的外形。":card.Brief;
+        string instructions=rules;
+        if(topic=="历史人物"||topic=="成语")instructions+="人物只用圆头和折线四肢，脖子从头的最低点接到躯干；两臂从同一肩部起笔，双腿从同一髋部起笔，手腕和手持物必须共用端点。画前默算连接关系，不要输出过程。";
+        var request=new DrawingRequest{max_tokens=2100};
+        request.messages=new[]{
+            new Message{role="system",content=instructions},new Message{role="user",content=topic+"，请画："+word+"。构图："+brief}
+        };
+        return JsonUtility.ToJson(request);
     }
 }
 
