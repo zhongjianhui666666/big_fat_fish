@@ -43,13 +43,13 @@ public sealed partial class PetHud
     {
         GUIUtility.keyboardControl=0;
         if(sketch.Popup!=0)sketch.Popup=0;
-        else if(sketch.Active&&!sketch.Paused)sketch.Pause();
+        else if(sketch.Active&&!sketch.Paused&&!sketch.Failed)sketch.Pause();
         else sketch.Setup();
     }
     void SketchField(Event e)
     {
         var g=sketch;
-        if(!g.Active||g.Paused||g.PlayerDraws||g.Choices)return;
+        if(!g.Active||g.Paused||g.Preparing||g.Failed||g.PlayerDraws||g.Choices)return;
         if(e.type==EventType.KeyDown&&e.keyCode==KeyCode.Return&&string.IsNullOrEmpty(Input.compositionString)){
             e.Use();g.Guess(g.InputText);return;
         }
@@ -93,7 +93,9 @@ public sealed partial class PetHud
                     g.Changed=Time.unscaledTime;return;
                 }
                 if(Hit(30,SketchBottom-100,360,49)&&room.Connected&&!room.Checking)g.Online=!g.Online;
-                else if(Hit(33,SketchBottom-43,354,42)&&g.Groups!=0)g.Next();
+                else if(Hit(33,SketchBottom-43,354,42)&&g.Groups!=0){
+                    g.FishFirst=x>=210;g.Next();
+                }
                 return;
             }
             if(g.Done||g.Paused){
@@ -102,7 +104,13 @@ public sealed partial class PetHud
                 }else if(Hit(32,SketchBar+44,356,34))g.Setup();
                 return;
             }
+            if(g.Failed){
+                if(Hit(32,SketchBar,356,42))g.DrawOnline();
+                else if(Hit(32,SketchBar+44,356,34))g.Next();
+                return;
+            }
             if(Hit(320,Rim,78,38)){g.Pause();return;}
+            if(g.Preparing)return;
             if(!g.PlayerDraws){
                 if(g.Choices){
                     for(int i=0;i<g.Options.Count;i++)
@@ -176,11 +184,15 @@ public sealed partial class PetHud
         float foot=SketchBottom;
         Text("轮流画与猜  ·  每轮 60 秒  ·  剩 40 / 20 秒给提示",23,foot-119,374,19,12,Ink,true);
         Box(33,foot-96,354,46,"FFFFFFCC",12);
-        Text(g.Online?"DeepSeek 看图猜题":"本地轮廓匹配",45,foot-94,260,23,13,Ink,true,TextAnchor.MiddleLeft);
-        Text(g.Online?"每轮最多上传 3 次画布和已公开线索，可能计费":room.Connected?"不上传画布，识别能力有限":"可在设置中配置 DeepSeek 启用看图猜题",45,foot-72,304,18,10,Muted,false,TextAnchor.MiddleLeft);
+        Text(g.Online?"DeepSeek 看图猜题 · 即兴作画":"本地轮廓匹配",45,foot-94,260,23,13,Ink,true,TextAnchor.MiddleLeft);
+        Text(g.Online?"猜图最多传 3 次画布及线索，作画发送题目，可能计费":room.Connected?"离线使用内置图稿，识别能力有限":"可在设置中配置 DeepSeek 启用看图猜题",45,foot-72,304,18,10,Muted,false,TextAnchor.MiddleLeft);
         Box(337,foot-85,40,22,g.Online?"4269C9":"A9B6D1",11);
         Dot(g.Online?366:348,foot-74,17,"FFFFFF");
-        BoardButton(g.Groups==0?"请先勾选题库":"开始  ·  我先画",33,foot-43,354,g.Groups!=0);
+        if(g.Groups==0)BoardButton("请先勾选题库",33,foot-43,354);
+        else{
+            BoardButton("我先画",33,foot-43,172);
+            BoardButton("鱼先画",215,foot-43,172,true);
+        }
     }
     void DrawSketch()
     {
@@ -189,7 +201,7 @@ public sealed partial class PetHud
         float top=Rim,bar=SketchBar;
         float age=Time.unscaledTime-g.Changed;
         float pop=Mathf.Sin(Mathf.Clamp01(age*3.5f)*Mathf.PI);
-        bool overlay=g.Done||g.Paused;
+        bool overlay=g.Done||g.Paused||g.Failed;
         Text("‹ 返回",20,top,75,36,14,Ink,true);
         Text("第 "+g.Turn+" 轮   "+(g.PlayerDraws?"你画鱼猜":"鱼画你猜"),92,top,180,36,16,Ink,true);
         string timer=g.Elapsed>=50?"CF4367":"3861C6";
@@ -213,9 +225,23 @@ public sealed partial class PetHud
         Box(x-4,y-4,w+8,h+8,"FFFFFF",10);
         g.Pad.Upload(g.Image);
         GUI.DrawTexture(R(x,y,w,h),g.Image);
-        if(!g.PlayerDraws&&g.Pad.Drawing(g.Word)&&!overlay){
+        if(!g.PlayerDraws&&g.Pad.Drawing(g.Art)&&!overlay){
             float tx=x+g.Pad.Tip.x*w/320,ty=y+g.Pad.Tip.y*h/180;
             Dot(tx,ty,14,"4E62BC38");Dot(tx,ty,7,"F7AE43");Dot(tx,ty,3,"FFFFFF");
+        }
+        if(g.Preparing&&!g.Paused){
+            float cy=paper.center.y;
+            for(int i=0;i<3;i++)Dot(189+21*i,cy-18-5*Mathf.Sin(Time.unscaledTime*5-i),11,SketchPad.Colors[4+i]);
+            Text("大肥鱼正在构思…",30,cy,360,30,16,Ink,true);
+            Text("落下第一笔后开始计时",30,bar,360,36,14,Ink,true);
+            return;
+        }
+        if(g.Failed){
+            Box(x,y,w,h,"FFFFFFEC",8);
+            Text("这次没能完成画作",32,paper.center.y-22,356,44,16,Ink,true);
+            BoardButton("重新作画  ·  可能计费",32,bar,356,true);
+            Text("跳过本轮",32,bar+44,356,34,14,Ink,true);
+            return;
         }
         if(overlay){
             Box(x,y,w,h,"23396588",7);
@@ -229,7 +255,8 @@ public sealed partial class PetHud
             return;
         }
         float line=(bar+paper.yMax)/2;
-        string status=g.Busy?"让我仔细看看…":g.Line;
+        string status=g.Busy&&g.PlayerDraws?"让我仔细看看…":g.Line;
+        if(!g.PlayerDraws&&g.Online)status="即兴作画  ·  "+status;
         if(g.PlayerDraws)status=(g.Local||!g.Online?"本地":"DeepSeek")+"  ·  "+status;
         Box(39,line-13,342,26,"FFFFFFBD",13);
         Text(status,42,line-13,336,26,status.Length>25?11:13,Ink,true);

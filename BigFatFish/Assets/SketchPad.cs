@@ -141,12 +141,14 @@ public sealed class SketchPad
     int stroke,segment;
     float fraction;
     public Vector2 Tip {get;private set;}
-    public bool Drawing(SketchWord word)=>stroke<word.Art.Count;
+    public bool Drawing(SketchWord word)=>Drawing(word.Art);
+    public bool Drawing(List<SketchWord.Stroke> strokes)=>stroke<strokes.Count;
     public void Restart(){Clear(true);stroke=0;segment=1;fraction=0;}
-    public void Advance(SketchWord word,float distance)
+    public void Advance(SketchWord word,float distance)=>Advance(word.Art,distance);
+    public void Advance(List<SketchWord.Stroke> strokes,float distance)
     {
-        while(distance>0&&Drawing(word)){
-            var part=word.Art[stroke];
+        while(distance>0&&Drawing(strokes)){
+            var part=strokes[stroke];
             var a=part.Points[segment-1];var b=part.Points[segment];
             float length=Mathf.Max(.01f,Vector2.Distance(a,b));
             float next=Mathf.Min(1,fraction+distance/length);

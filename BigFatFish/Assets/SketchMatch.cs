@@ -21,15 +21,15 @@ public static partial class PetDialogue
 
 public partial class FishRoom
 {
-    internal UnityWebRequest GuessPicture(string payload)
+    internal UnityWebRequest SketchRequest(string payload,SketchStream stream=null)
     {
         if(Checking||!Connected)return null;
         var web=new UnityWebRequest("https://api.deepseek.com/chat/completions","POST");
         web.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload));
-        web.downloadHandler=new DownloadHandlerBuffer();
+        web.downloadHandler=stream==null?(DownloadHandler)new DownloadHandlerBuffer():new SketchDownload(stream);
         web.SetRequestHeader("Content-Type","application/json");
         web.SetRequestHeader("Authorization","Bearer "+sessionKey);
-        web.redirectLimit=0;web.timeout=9;
+        web.redirectLimit=0;web.timeout=stream==null?9:35;
         web.SendWebRequest();
         return web;
     }
@@ -51,9 +51,14 @@ internal sealed class SketchMatch : IDisposable
     internal string InputText="",Line="";
     internal float Elapsed,Changed;
     internal SketchWord Word;
-    internal bool PlayerDraws=>Turn%2==1;
+    internal bool FishFirst;
+    internal bool PlayerDraws=>(Turn%2==1)!=FishFirst;
     internal bool Active=>Turn>0&&!Done;
     internal bool Busy=>pending!=null;
+    SketchStream stream;
+    internal bool Failed {get;private set;}
+    internal bool Preparing=>stream!=null&&stream.Strokes.Count==0&&!Failed;
+    internal List<SketchWord.Stroke> Art=>stream==null?Word.Art:stream.Strokes;
     internal int HintCount=>Elapsed>=40?2:Elapsed>=20?1:0;
     internal string Clues=>HintCount==0?"":HintCount==1?Word.First:Word.First+"；"+Word.Second;
     internal int Finger=-1;
@@ -72,7 +77,7 @@ internal sealed class SketchMatch : IDisposable
     public void Dispose(){Cancel();UnityEngine.Object.Destroy(Image);if(Icons)UnityEngine.Object.Destroy(Icons);}
     internal void Setup()
     {
-        Cancel();Bag.Clear();Word=null;Turn=Player=Fish=Popup=0;
+        Cancel();stream=null;Failed=false;Bag.Clear();Word=null;Turn=Player=Fish=Popup=0;
         Done=Paused=false;Finger=-1;room.EndGameLine();Changed=Time.unscaledTime;
     }
     static void Shuffle<T>(List<T> list)
@@ -97,10 +102,35 @@ internal sealed class SketchMatch : IDisposable
         Shuffle(Options);Options.RemoveRange(3,Options.Count-3);Options.Add(Word.Name);Shuffle(Options);
         Turn++;Elapsed=0;TurnStart=Changed=Time.unscaledTime;attempts=Popup=Tool=0;Finger=-1;
         Done=Won=Choices=Paused=Local=false;InputText="";Pad.Restart();
+        stream=null;Failed=false;
+        if(!PlayerDraws&&Online){DrawOnline();return;}
         speed=0;
         foreach(var part in Word.Art)for(int i=1;i<part.Points.Length;i++)speed+=Vector2.Distance(part.Points[i-1],part.Points[i]);
         speed/=Mathf.Clamp(speed/65,14,32);
         React(PlayerDraws?Show.Curious:Show.Draw,PlayerDraws?"你画吧，我仔细看！":"换我画啦，猜猜看！");
+    }
+    internal void DrawOnline()
+    {
+        Cancel();Pad.Restart();Elapsed=0;Failed=false;Paused=false;
+        stream=new SketchStream();
+        pending=room.SketchRequest(PetDialogue.DrawingPayload(SketchWord.Groups[Word.Group],Word.Name),stream);
+        if(pending==null){Failed=true;return;}
+        React(Show.Think,"让我想想从哪儿开始画…");
+    }
+    void StreamDrawing()
+    {
+        bool first=Preparing;
+        stream.Pump();
+        if(first&&!Preparing){
+            TurnStart=Changed=Time.unscaledTime;
+            React(Show.Draw,"看好啦，第一笔！");
+        }
+        if(pending==null||!pending.isDone||stream.Waiting)return;
+        bool success=pending.result==UnityWebRequest.Result.Success;
+        Cancel();
+        Failed=!success||stream.Length<12;
+        if(Failed)React(Show.Bashful,"这张没画好，可以再试一次吗？");
+        else Line="你看出来了吗？";
     }
     void React(Show show,string text)
     {
@@ -110,7 +140,7 @@ internal sealed class SketchMatch : IDisposable
     {
         if(!Active)return;
         Cancel();Done=true;Won=correct;Finger=-1;Popup=0;Changed=Time.unscaledTime;
-        if(!PlayerDraws)Pad.Advance(Word,float.MaxValue);
+        if(!PlayerDraws)Pad.Advance(Art,float.MaxValue);
         if(correct){
             if(PlayerDraws)Fish++;else Player++;
         }
@@ -120,7 +150,7 @@ internal sealed class SketchMatch : IDisposable
     }
     internal void Guess(string guess)
     {
-        if(!Active||Paused||string.IsNullOrWhiteSpace(guess))return;
+        if(!Active||Paused||Preparing||Failed||string.IsNullOrWhiteSpace(guess))return;
         InputText="";
         if(Word.Matches(guess)){Finish(true);return;}
         if(PlayerDraws){
@@ -134,7 +164,10 @@ internal sealed class SketchMatch : IDisposable
     internal void Pause()
     {
         if(!Active)return;
-        Paused=true;Finger=-1;Popup=0;Cancel();room.EndGameLine();
+        Paused=true;Finger=-1;Popup=0;
+        // Keep the one in-flight drawing request during pause, without advancing the pen.
+        if(PlayerDraws)Cancel();
+        room.EndGameLine();
     }
     void LocalGuess()
     {
@@ -145,11 +178,19 @@ internal sealed class SketchMatch : IDisposable
     internal void Tick(float dt)
     {
         if(!Active||Paused)return;
+        if(stream!=null){
+            if(pending!=null)StreamDrawing();
+            if(Preparing||Failed)return;
+        }
         int before=HintCount;
         Elapsed+=dt;
         if(Elapsed>=60){Elapsed=60;Finish(false);return;}
         if(before!=HintCount){Changed=Time.unscaledTime;room.Perform(Show.Curious);}
-        if(!PlayerDraws){Pad.Advance(Word,dt*speed);return;}
+        if(!PlayerDraws){
+            float pace=stream==null?speed:Mathf.Clamp(stream.Length/25f,56,280);
+            Pad.Advance(Art,dt*pace);
+            return;
+        }
         if(pending!=null){
             if(!pending.isDone)return;
             string answer=null;
@@ -169,7 +210,7 @@ internal sealed class SketchMatch : IDisposable
         attempts=HintCount+1;
         if(Online&&!Local&&room.Connected&&!room.Checking){
             Pad.Upload(Image);
-            pending=room.GuessPicture(PetDialogue.SketchPayload(Image,SketchWord.Groups[Word.Group],Clues,string.Join("、",tried)));
+            pending=room.SketchRequest(PetDialogue.SketchPayload(Image,SketchWord.Groups[Word.Group],Clues,string.Join("、",tried)));
         }
         if(pending==null){Local=true;LocalGuess();}
     }
