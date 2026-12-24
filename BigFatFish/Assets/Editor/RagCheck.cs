@@ -7,10 +7,33 @@ public static class RagCheck
     {
         if(!pass)throw new InvalidOperationException(label);
     }
+    static void CheckTouches(RagScore score)
+    {
+        var game=new RagRound(score,2);
+        game.Notes.Clear();
+        game.Notes.Add(new RagNote{time=1,end=1,lane=0,mask=1});
+        for(int i=0;i<4;i++)
+            game.Notes.Add(new RagNote{time=1.21f,end=i==0?1.8f:1.21f,lane=i,mask=15});
+        var q=new RagInput();
+        var down=new bool[4];
+        q.Add(9,0,.4f);
+        for(int i=0;i<4;i++)q.Add(i+1,i,.19f);
+        q.Add(9,-1,.17f);
+        q.Advance(game,1.4f,down);
+        Check(game.Perfect==4&&game.Holding(0)&&game.Reaction==15,"delayed overlap and chord");
+        for(int i=0;i<4;i++)Check(down[i]&&q.Counts[i]==1,"independent contact");
+        q.Add(1,-1);q.Advance(game,1.81f,down);
+        Check(game.Perfect==5&&!down[0]&&down[1],"hold after overlapping lift");
+        q.Add(-1,-1);q.Advance(game,2,down);
+        Check(q.Cancels==1&&System.Array.IndexOf(down,true)<0,"system cancel");
+        q.Add(3,1);q.Reset();q.Advance(game,3,down);
+        Check(q.Presses==0&&!down[1],"pause clears pending");
+    }
     public static void Run()
     {
         var library=RagTrack.All;
         Check(library.Length==6,"catalog");
+        CheckTouches(library[0].Load(144,true));
         var covers=Resources.Load<Texture2D>("Harbor/RagSketchbook");
         Check(covers&&covers.width==1024&&covers.height==1024,"SVG cover import");
         var atlas=new System.Xml.XmlDocument{XmlResolver=null};

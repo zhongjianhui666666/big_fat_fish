@@ -4,6 +4,7 @@ using UnityEngine;
 public sealed class ChatFrost:MonoBehaviour
 {
     Material blur;
+    double nextBlur;
     void Awake(){blur=new Material(Resources.Load<Shader>("Harbor/Frost"));}
     void OnDestroy(){if(blur)Destroy(blur);}
     public RenderTexture Glass {get;private set;}
@@ -15,6 +16,12 @@ public sealed class ChatFrost:MonoBehaviour
             Glass=new RenderTexture(w,h,0){filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};
             Glass.Create();
         }
+        // Only the low-resolution backdrop is reused. The scene and UI render every frame.
+        else if(Application.isMobilePlatform&&Glass.IsCreated()&&Time.unscaledTimeAsDouble<nextBlur){
+            Graphics.Blit(src,dst);
+            return;
+        }
+        nextBlur=Time.unscaledTimeAsDouble+1.0/30-.001;
         var half=RenderTexture.GetTemporary(w,h);
         half.filterMode=FilterMode.Bilinear;
         Graphics.Blit(src,half);

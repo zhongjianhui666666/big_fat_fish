@@ -106,6 +106,20 @@ public sealed partial class PetHud
             if(MusicGame.Live)MusicGame.PauseSong();
             else if(MusicGame.State==RagStage.Mode.Paused)MusicGame.ResumeSong();
         }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        var game=MusicGame;
+        if(game.Live&&game.ReadTouch(out var batch)){
+            if(batch==null)return;
+            for(int i=0;i<batch.Length&&game.Live;i+=5){
+                float age=Mathf.Max(0,batch[i])*.001f;
+                int id=batch[i+1];
+                if(id<0||batch[i+2]==0)game.Finger(id,-1,false,age);
+                else MusicPress(new Vector2(batch[i+3]*.00001f*Screen.width,
+                                            batch[i+4]*.00001f*Screen.height),id,age);
+            }
+            return;
+        }
+#endif
         if(Input.touchCount>0){
             for(int i=0;i<Input.touchCount&&Current==Panel.Rhythm;i++){
                 var t=Input.GetTouch(i);
@@ -145,14 +159,18 @@ public sealed partial class PetHud
             if(card.Contains(point)&&card.Contains(g.DragStart)){g.SelectTrack(i);break;}
         }
     }
-    internal void MusicPress(Vector2 pos,int finger)
+    internal void MusicPress(Vector2 pos,int finger,float age=0)
     {
         if(!GlassReady||lift>0)return;
         var g=MusicGame;
         float x=(pos.x-ox)/unit,y=(pos.y-oy)/unit,mid=MusicCenter,gap=RowGap;
         if(g.Live){
             if(y>=Rim&&y<Rim+40){if(x>=316)g.PauseSong();return;}
-            if(y>=Rim+40&&x>=17&&x<403)g.Finger(finger,Mathf.Clamp((int)((x-30)/90),0,3),true);
+            if(y>=Rim+40&&x>=17&&x<403){
+                float z=Mathf.InverseLerp(Rim+48,Dock-64,y);
+                int lane=Mathf.Clamp(Mathf.FloorToInt(2+(x-210)/LaneWidth(z)),0,3);
+                g.Finger(finger,lane,true,age);
+            }
             return;
         }
         if(y>=Dock){
@@ -161,6 +179,7 @@ public sealed partial class PetHud
         }
         if(g.Calibrating){
             if(y<Rim+42||Mathf.Abs(y-mid-65)<21)g.Calibrating=false;
+            else if(Mathf.Abs(y-mid-116)<21)g.Diagnostics=!g.Diagnostics;
             else if(Mathf.Abs(y-mid)<22)g.AdjustOffset(x<146?g.OffsetMs-10:x>274?g.OffsetMs+10:0);
             return;
         }
@@ -210,6 +229,7 @@ public sealed partial class PetHud
             Text(g.OffsetMs+" ms",140,center-21,140,42,19,Ink,true);
             BoardButton("+10",280,center-21,100);
             BoardButton("完成",40,center+44,340,true);
+            BoardButton(g.Diagnostics?"触摸诊断 · 开":"触摸诊断 · 关",40,center+95,340,g.Diagnostics);
             return;
         }
         BoardHeader(g.Track.Title);
@@ -479,6 +499,16 @@ public sealed partial class PetHud
             if(n.end>n.time)Box(x-7,y-1,14,3,"38326B9D",2);
         }
         for(int lane=0;lane<4;lane++)DrawBurst(g,lane,line);
+        if(g.Diagnostics){
+            var q=g.InputQueue;
+            Box(36,top+5,348,22,"111933E6",9);
+            Text($"{1/Mathf.Max(.001f,Time.smoothDeltaTime):0} FPS   ·   按下 {q.Presses}   ·   取消 {q.Cancels}   ·   触摸等待 {q.LastDelay} ms",36,top+5,348,22,12,"FFFFFF",true);
+            for(int i=0;i<4;i++)if(q.Counts[i]>0){
+                float x=LaneX(1,i);
+                Dot(x,line-24,10,"7BFAE9");
+                Text(q.Counts[i].ToString(),x-12,line-36,24,24,13,Ink,true);
+            }
+        }
         if(g.Now<RagScore.Lead){
             int clicks=Mathf.CeilToInt((RagScore.Lead-g.Now)/(2*g.Song.Step));
             Text(clicks>4?"准备":clicks.ToString(),94,top+span*.24f,232,36,22,"FFFFFF",true);

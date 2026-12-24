@@ -15,7 +15,39 @@ public sealed class RagStage : MonoBehaviour
     const string OffsetKey="BigFatFish.Rhythm.Offset";
     double clock;
     float position;
-    readonly bool[] tapped=new bool[4];
+    internal readonly RagInput InputQueue=new RagInput();
+    internal bool Diagnostics;
+#if UNITY_ANDROID && !UNITY_EDITOR
+    AndroidJavaObject touch;
+    void BeginTouch()
+    {
+        if(AutoPlay)return;
+        try{
+            using var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity=player.GetStatic<AndroidJavaObject>("currentActivity");
+            touch=new AndroidJavaObject("com.bigfatfish.pet.RagTouch",activity);
+        }catch(Exception e){Debug.LogWarning(e.Message);}
+    }
+    void EndTouch()
+    {
+        if(touch==null)return;
+        try{touch.Call("close");}
+        catch(Exception e){Debug.LogWarning(e.Message);}
+        touch.Dispose();touch=null;
+    }
+    internal bool ReadTouch(out int[] batch)
+    {
+        batch=null;
+        if(touch==null)return false;
+        try{
+            batch=touch.Call<int[]>("drain");
+            if(batch==null||batch.Length!=0)return true;
+        }catch(Exception e){Debug.LogWarning(e.Message);}
+        EndTouch();
+        InputQueue.Add(-1,-1);
+        return false;
+    }
+#endif
     internal void AdjustOffset(int value)
     {
         OffsetMs=Mathf.Clamp(value,-200,200);
@@ -55,7 +87,6 @@ public sealed class RagStage : MonoBehaviour
     public float Now {get;private set;}
     public string Error {get;private set;}
     public readonly bool[] Down=new bool[4];
-    readonly int[] touches={-1,-1,-1,-1};
     static readonly KeyCode[] keys={KeyCode.D,KeyCode.F,KeyCode.J,KeyCode.K};
     AudioSource player,percussion;
     readonly AudioClip[] taps=new AudioClip[4];
@@ -150,7 +181,7 @@ public sealed class RagStage : MonoBehaviour
     }
     void OnDestroy()
     {
-        ReleaseAudio();
+        ClearKeys();ReleaseAudio();
         if(Glow)Destroy(Glow);
         if(NoteSkin)Destroy(NoteSkin);
         foreach(var clip in taps)if(clip)Destroy(clip);
@@ -185,7 +216,11 @@ public sealed class RagStage : MonoBehaviour
     }
     void ClearKeys()
     {
-        for(int i=0;i<4;i++){Down[i]=tapped[i]=false;touches[i]=-1;}
+#if UNITY_ANDROID && !UNITY_EDITOR
+        EndTouch();
+#endif
+        InputQueue.Reset();
+        Array.Clear(Down,0,4);
     }
     public void PauseSong()
     {
@@ -200,13 +235,14 @@ public sealed class RagStage : MonoBehaviour
         resumeUntil=Now+.24f;
         clock=Time.realtimeSinceStartupAsDouble;
         player.UnPause();
+#if UNITY_ANDROID && !UNITY_EDITOR
+        BeginTouch();
+#endif
     }
-    public void Finger(int id,int lane,bool pressed)
+    public void Finger(int id,int lane,bool pressed,float age=0)
     {
-        if(!Live||AutoPlay)return;
-        if(!pressed){
-            for(int i=0;i<4;i++)if(touches[i]==id)touches[i]=-1;
-        }else if((uint)lane<4&&touches[lane]==-1){touches[lane]=id;tapped[lane]=true;}
+        if(!Live||AutoPlay||(pressed&&(uint)lane>=4))return;
+        InputQueue.Add(id,pressed?lane:-1,age);
     }
     public void Tick()
     {
@@ -218,6 +254,9 @@ public sealed class RagStage : MonoBehaviour
                 player.clip.SetData(data,0);player.mute=room.Life.muted;
                 clock=Time.realtimeSinceStartupAsDouble;position=0;
                 player.Play();
+#if UNITY_ANDROID && !UNITY_EDITOR
+                BeginTouch();
+#endif
                 State=Mode.Playing;
             }catch(Exception e){Failed(e);return;}
         }
@@ -252,15 +291,11 @@ public sealed class RagStage : MonoBehaviour
                 Down[i]=Round.Holding(i)||Round.Hits[i].grade!=RagGrade.None&&Now-Round.Hits[i].at<.085f;
             return;
         }
-        Round.Tick(Now);
         for(int i=0;i<4;i++){
-            bool down=Input.GetKey(keys[i])||touches[i]>=0;
-            bool edge=tapped[i]||Input.GetKeyDown(keys[i]);
-            tapped[i]=false;
-            if(edge||down&&!Down[i])Round.Press(i,Now);
-            if(!down&&Round.Holding(i)&&(Down[i]||Now>resumeUntil))Round.Release(i,Now);
-            Down[i]=down;
+            if(Input.GetKeyDown(keys[i]))Finger(20000+i,i,true);
+            if(Input.GetKeyUp(keys[i]))Finger(20000+i,i,false);
         }
+        InputQueue.Advance(Round,Now,Down,resumeUntil);
     }
     public bool Mouth(out int vowel,out float amount)
     {

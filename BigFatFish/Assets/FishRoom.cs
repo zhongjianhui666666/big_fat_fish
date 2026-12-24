@@ -42,8 +42,8 @@ public partial class FishRoom : MonoBehaviour
     static readonly Vector3 Feet=new Vector3(-.265f,.49f,.929f);
     void Start()
     {
-        Application.targetFrameRate=Application.isMobilePlatform?30:60;
-        QualitySettings.antiAliasing=4;
+        ApplyFrameRate();
+        QualitySettings.antiAliasing=Application.isMobilePlatform?2:4;
         Setup();
         if(!enabled)return;
         UseTrial();
@@ -186,8 +186,22 @@ public partial class FishRoom : MonoBehaviour
         nextSave=Time.time+30;
         return !SaveError;
     }
+    static void ApplyFrameRate()
+    {
+        int hz=Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try{
+            using var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity=player.GetStatic<AndroidJavaObject>("currentActivity");
+            using var display=new AndroidJavaClass("com.bigfatfish.pet.FishDisplay");
+            hz=display.CallStatic<int>("request",activity);
+        }catch(System.Exception e){Debug.LogWarning("Display rate: "+e.Message);}
+#endif
+        Application.targetFrameRate=Mathf.Max(60,hz);
+    }
     void OnApplicationPause(bool value)
     {
+        if(!value)ApplyFrameRate();
         paused=value;
         VoicePause(value||DeskPaused);
         if(danceBox&&danceBox.clip&&!DeskPaused){

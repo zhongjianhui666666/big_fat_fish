@@ -47,6 +47,15 @@
 - 四首重新编配左右手，沿用本地 FishSpeech 跟唱，保留跨越原哼唱音域边界的连续音阶。《演艺人》《土耳其进行曲》保持原谱、键位及哼唱音域。未修改判定、公共入口和记忆。
 - 在独立副本 build/rag 运行 RagCheck.Run，六曲共 108 组自动演奏通过。新增推荐速度曲长、练习边界、旋律尾部与长空窗检查。六曲混音无非有限值或超幅，四首含准备和尾音分别为 175.18、135.57、105.22、143.75 秒。见 build/full-mix.log。Windows 构建通过，-rhythmCheck 满分 100 万，-gameCheck 与音游专项均失败 0 项。见 build/full-build.log、full-rhythm.log 和 full-game.log。尚未实测 Android 和真人演奏手感。
 
+## 全局高刷与安卓音游输入
+
+- 基于 7853f6c。FishRoom 启动及回前台时更新目标帧率。安卓通过 FishDisplay 申请当前分辨率可用的最高刷新率，系统仍可限帧。移动端抗锯齿从 4× 降至 2×，ChatFrost 只复用低分辨率模糊层约 33 ms，场景与 UI 每帧绘制。
+- 手动演奏期间 RagTouch 在安卓窗口回调中记录按下、松开和取消，原事件继续交给 Unity。只在内存中保存触点及时间，暂停、离开或结束时解除监听。原生接口不可用时回退 Unity 输入。按 MotionEvent 时间与读取时的 uptime 差值映射到音乐时钟，按发生顺序处理后再结算当前帧。旧帧已结算的音符不回滚。
+- RagInput 按手指分别绑定轨道，重叠按下独立判定，最后一根手指抬起才松开长按。触区跟随轨道透视，保留起按轨道。谱面、原校准和判定窗口不变。音游准备页 → 校准 → 触摸诊断，可查看平滑 FPS、累计按下、取消、上次按下到读取的等待时间及每轨在按数量。暂停后清零，等待值不包含屏幕和音频延迟。
+- 独立构建目录 build/highrefresh。RagCheck.Run 通过 108 组回放及新增同帧多次按下、四押、交叠长按、取消和重置测试。Java 模拟回调转发、时间换算、坐标、释放监听及同分辨率选频通过。尚未实测安卓设备的实际刷新率、发热、长时间演奏及系统手势干扰。
+
+- Prototype.Build 成功。ARM64 安卓测试包通过 v2 签名验证，DEX 中包含 FishDisplay、RagTouch。RoomCheck.Run -recordRoom 数据及棋盘检查通过，在第 150 行表情断言停止，后续未覆盖。旧基线 7853f6c 首次通过，隔离副本仅添加诊断日志后新旧均复现，0.458 秒时 happyEyes 均为 99.61，smirk 分别为 41.34、61.44，均未达到 65。详见 build/highrefresh-baseline/diagnose.log 和 build/highrefresh-room/diagnose.log。未改演出逻辑或断言。
+
 ## 六曲谱面与判定
 
 - 验证使用独立副本 build/rag。RagCheck.Run 通过六曲 × 三档速度（60、推荐、144）× 两种曲长 × 三档难度共 108 组回放、同轨间距、窗口重叠、原曲专项。全部混音检查通过，校准页实测 +10 ms 后进入演奏。见 build/retune-mix.log、six-ui2.log。Windows 构建、-petCheck 配合 -rhythmCheck、-gameCheck 均退出 0，失败 0。日志 build/six-build.log、six-rhythm.log 和 six-game.log。尚未真人盲测、Android 实测。
