@@ -1,5 +1,9 @@
 # BigFatFish · v0.6.0 我们的小窝
 
+**[下载 Android 与 Windows 版 · 查看 0.6 更新日志](https://github.com/zhongjianhui666666/big_fat_fish/releases/tag/v0.6.0)**
+
+安卓用户选择 APK，Windows 用户下载 Windows ZIP 并完整解压。普通版不含共享密钥，六款小游戏均可离线游玩。
+
 用 Unity 2022.3.62f3c1 打开 `BigFatFish/`，打开 `Assets/Room.unity`，把 Game 视图调为竖屏，按 Play。房间和角色在运行时生成。场景使用内置渲染管线和自定义卡通着色器，无需安装 URP。宠物、手账和房间互动均在本地运行。
 
 ## 我们的小窝
