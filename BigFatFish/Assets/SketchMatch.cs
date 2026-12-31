@@ -50,6 +50,8 @@ internal sealed class SketchMatch : IDisposable
     internal bool Online,Done,Won,Choices,Paused,Local;
     internal string InputText="",Line="";
     internal float Elapsed,Changed;
+    internal string PlayId;
+    internal int Pin;
     internal SketchWord Word;
     internal bool FishFirst;
     internal bool PlayerDraws=>(Turn%2==1)!=FishFirst;
@@ -101,6 +103,7 @@ internal sealed class SketchMatch : IDisposable
         Options.Clear();tried.Clear();
         foreach(var w in SketchWord.All)if(w.Group==Word.Group&&w!=Word)Options.Add(w.Name);
         Shuffle(Options);Options.RemoveRange(3,Options.Count-3);Options.Add(Word.Name);Shuffle(Options);
+        Pin=0;PlayId=System.Guid.NewGuid().ToString("N");
         Turn++;Elapsed=0;TurnStart=Changed=Time.unscaledTime;attempts=Popup=Tool=0;Finger=-1;
         Done=Won=Choices=Paused=Local=false;InputText="";referenceCursor=0;
         stream=null;Failed=false;
@@ -144,8 +147,7 @@ internal sealed class SketchMatch : IDisposable
             if(PlayerDraws)Fish++;else Player++;
         }
         React(correct?Show.Cheers:Show.Bashful,correct?(PlayerDraws?"我猜到了，是"+Word.Name+"！":"答对啦，你看懂我的画了！"):"原来是"+Word.Name+"呀！");
-        if(room.Memory.Recording&&!room.Checking)
-            room.Life.Note("你画鱼猜 · "+(PlayerDraws?"玩家画，大肥鱼猜":"大肥鱼画，玩家猜")+"《"+Word.Name+"》"+(correct?"猜对":"未猜中"));
+        room.RecordPlay(ChatMemory.MatchRecord.Drawing(this));
     }
     internal void Guess(string guess)
     {

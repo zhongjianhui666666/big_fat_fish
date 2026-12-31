@@ -63,7 +63,7 @@ public partial class FishRoom : MonoBehaviour
         }
         else if(!InStudio&&!Checking&&Life.lastTouch>0&&Life.clock-Life.lastTouch>900&&Life.clock-Life.lastBoo>14400&&Random.value<.32f)
         {Life.lastBoo=Life.clock;Perform(Show.Boo);Save();}
-        else if(!InStudio && Life.lastTouch==0)Say("摸摸我，或者点点房间里的东西！",4);
+        else if(!InStudio&&!Checking&&Life.lastTouch==0)Say("摸摸我，或者点点房间里的东西！",4);
     }
     void FitScreen()
     {
@@ -122,6 +122,7 @@ public partial class FishRoom : MonoBehaviour
         Life=Checking?new PetLife{clock=PetLife.Now}:PetLife.Load(path,PetLife.Now);
         Memory=ChatMemory.Load(Checking?null:Path.Combine(Application.persistentDataPath,Application.isEditor?"notes-editor.json":"notes-v1.json"));
         Room=new Harbor(transform,surface);
+        SetupDecor();
         View=new GameObject("View").AddComponent<Camera>();
         View.transform.SetParent(transform,false);
         View.tag="MainCamera";
@@ -207,9 +208,10 @@ public partial class FishRoom : MonoBehaviour
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
-        if(value){hud?.MusicGame?.PauseSong();hud?.PauseGomoku();hud?.PauseSketch();Echo?.Stop();Release(Vector2.zero,true);Save();}
+        if(value){hud?.MusicGame?.PauseSong();hud?.PauseGomoku();hud?.PauseSketch();hud?.PauseStack();Echo?.Stop();Release(Vector2.zero,true);Save();}
         else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
     }
+    void OnApplicationFocus(bool focused){if(!focused)hud?.PauseStack();}
     void OnApplicationQuit()=>Save();
     internal void EndGameLine()
     {
@@ -228,7 +230,7 @@ public partial class FishRoom : MonoBehaviour
     }
     void Play(string state,float seconds)
     {
-        ResetStage();
+        DropInvite();ResetStage();
         returnAfterShow=false;
         HideProps();
         reference=false;
@@ -264,9 +266,11 @@ public partial class FishRoom : MonoBehaviour
             case "Read":
                 Play("Read",7);Say("这一页写的，居然是鲸鱼！");break;
             case "Game":
-                stars=0;starReady=0;
+                stars=0;starReady=0;joinedStars=false;starId=System.Guid.NewGuid().ToString("N");
                 Play("Game",solo?6:9);
                 Say(solo?"看好了，这次一定能过关！":"星星亮起时点电脑，帮我收集三颗！",4);break;
+            case "Picture":
+                Play("Picture",4);Say("从这里看，床头那幅画更可爱了。");break;
             case "Home":Play("Idle",0);break;
             default:Play("Idle",0);break;
         }
@@ -332,7 +336,7 @@ public partial class FishRoom : MonoBehaviour
         if(Activity=="Sleep"||Activity=="Climb"||Activity=="Wake"){Say("睡醒再玩吧。");return;}
         if(Activity=="Game")
         {
-            if(solo){solo=false;duration=elapsed+9;}
+            if(solo){solo=false;joinedStars=true;duration=elapsed+9;}
             Say("星星亮起时点电脑，帮我收集三颗！");
         }
         else Visit("Game");
@@ -374,13 +378,16 @@ public partial class FishRoom : MonoBehaviour
             }
             if(Hiding){Reveal();return;}
             if(Activity=="Idle"&&OnPet(pixel)){Poke(Offset(pixel)/actor.transform.localScale.x);return;}
+            if(Activity=="Idle"&&Room.Painting&&!Life.hideArt&&Hit(pixel,new Vector3(-.835f,1.035f,1.51f),.56f,.4f)){
+                VisitPainting();return;
+            }
             if(Hit(pixel,Harbor.Lamp,.26f,.34f)){ToggleNight();return;}
             if(Activity=="Sleep"){Wake();return;}
             if(Activity=="Climb"||Activity=="Wake")return;
             if(Hit(pixel,Harbor.PC,.64f,.42f))
             {
                 if(Activity!="Game"){Visit("Game");return;}
-                if(solo){solo=false;duration=elapsed+9;Say("星星亮起时点电脑，帮我收集三颗！");return;}
+                if(solo){solo=false;joinedStars=true;duration=elapsed+9;Say("星星亮起时点电脑，帮我收集三颗！");return;}
                 if(elapsed>=starReady&&stars<3)
                 {
                     stars++;starReady=elapsed+.73f;
@@ -461,6 +468,7 @@ public partial class FishRoom : MonoBehaviour
             if(hud.Current==PetHud.Panel.Rhythm)hud.MusicGame.Tick();
             else if(hud.Current==PetHud.Panel.Gomoku)Five.Tick(Time.deltaTime);
             else if(hud.Current==PetHud.Panel.Board)BoardTick();
+            else if(hud.Current==PetHud.Panel.Stack)hud.StackTick();
             GlassPose();return;
         }
         // Let one-shot animations finish, but never lose a timed round while browsing.
@@ -499,6 +507,11 @@ public partial class FishRoom : MonoBehaviour
                 roll=77+1.4f*Mathf.Sin(elapsed*1.95f);scale=.83f;
                 if(p>=1){Life.Finish("Sleep");Wake();Save();}
                 break;
+            case "Picture":
+                heading=345;roll=4*Mathf.Sin(elapsed*2);
+                targetGaze=new Vector2(-.1f,.65f);lookUntil=Time.time+.2f;
+                if(p>=1){Life.RememberDay("走到床头欣赏挂画");Walk(Home);Save();}
+                break;
             case "Read":
                 heading=197;
                 Room.book.localPosition=PetPosition+new Vector3(-.055f,.327f+.009f*Mathf.Sin(3*elapsed),-.171f);
@@ -513,14 +526,14 @@ public partial class FishRoom : MonoBehaviour
                 if(p>=1)
                 {
                     bool won=solo?Random.value<.5f:stars==3;
-                    Life.RememberDay(solo?"自己玩了一会儿电脑":"和你一起捉星星");
+                    if(solo)Life.RememberDay("自己玩了一会儿电脑");
                     Life.Finish("Game",won);
                     if(!solo&&won)Life.Unlock();
                     Say(won?"赢了！这才是我的实力！":"再来一局！刚才手滑了。",2);
                     Play("Idle",0);
                     Perform(won?Show.Proud:Show.Shock);
                     returnAfterShow=true;
-                    Save();
+                    if(solo)Save();else RecordPlay(ChatMemory.MatchRecord.Catch(starId,stars,joinedStars));
                 }
                 break;
             case "Caught":case "Eat":

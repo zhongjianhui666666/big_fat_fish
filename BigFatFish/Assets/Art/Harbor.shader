@@ -4,6 +4,7 @@ Shader "BigFatFish/Harbor"
   _Ink("Ink", Float)=.0035
   _MainTex("Surface", 2D)="white" {}
   _Luminous("Self lit", Float)=0
+  _Fabric("Fabric dye", Color)=(1,1,1,0)
  }
  SubShader {
   Tags { "RenderType"="Opaque" }
@@ -33,6 +34,8 @@ Shader "BigFatFish/Harbor"
    #pragma vertex vert
    #pragma fragment frag
    #include "UnityCG.cginc"
+   #pragma multi_compile_local __ FISH_FABRIC
+   half4 _Fabric;
    struct Out {float4 pos:SV_POSITION;half3 normal:TEXCOORD0;fixed4 tint:COLOR;float3 world:TEXCOORD1;float2 uv:TEXCOORD2;};
    half _RoomNight,_Luminous;
    float4 _PetShadow,_RugBounds;
@@ -54,6 +57,10 @@ Shader "BigFatFish/Harbor"
     float3 p=i.world;
     half3 n=normalize(i.normal);
     half3 base=tex2D(_MainTex,i.uv).rgb*i.tint.rgb;
+    #ifdef FISH_FABRIC
+    half luma=dot(base,half3(.25,.56,.19));
+    base=lerp(_Fabric.rgb*(.37+.85*luma),half3(1,.98,.94),.84*smoothstep(_Fabric.a,1,luma));
+    #endif
     if(_Luminous>.5 || i.tint.a<.2){
      if(_Luminous>.5&&p.z>1.5&&i.uv.y<.45){
       float gleam=sin(_Time.y*2.3+17*i.uv.x+11*i.uv.y);

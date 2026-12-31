@@ -272,6 +272,7 @@ public sealed partial class PetHud
         bool paused=g.State==RagStage.Mode.Paused;
         var r=g.Round;
         string rank=r.Score==1000000?"全完美":r.Miss==0?"全连击":"演奏结束";
+        if(g.NewBest)rank=rank=="演奏结束"?"新纪录":rank+" · 新纪录";
         Text(g.AutoPlay?(paused?"自动演奏已暂停":"自动演奏结束  ·  不计成绩"):paused?"已暂停":rank+"   "+r.Score.ToString("N0"),25,mid-102,370,34,21,Ink,true);
         ResultStat(48,"PERFECT",r.Perfect,"FFF2CE","885311",mid);
         ResultStat(158,"GOOD",r.Good,"D8FCF7","0E6967",mid);

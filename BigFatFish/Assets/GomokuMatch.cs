@@ -53,6 +53,7 @@ public sealed class GomokuMatch
         if(state.action==GomokuAction.End){
             if(state.outcome==GameOutcome.Aborted)return;
             room.Life.FinishGomoku(state);
+            room.Life.earned|=1<<(int)PlayKind.Gomoku;
             if(save())room.Memory.Record(e);
             React(state.outcome==GameOutcome.Win?Show.Proud:state.outcome==GameOutcome.Loss?Show.Shock:Show.Even,null);
         }else if(state.action==GomokuAction.Undo)React(Show.Think,"好啦，再想一次。");

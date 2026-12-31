@@ -103,6 +103,7 @@ public class DesktopPreview : MonoBehaviour
     }
     IEnumerator CabinTour()
     {
+        Application.runInBackground=true;
         var room=GetComponent<FishRoom>();
         int errors=0;
         void Tap(Vector3 p)
@@ -619,6 +620,98 @@ public class DesktopPreview : MonoBehaviour
             while(room.Hud.Current==PetHud.Panel.Games&&Time.unscaledTime<deadline)yield return null;
             if(room.Hud.Current!=expected){Debug.LogError($"Game card {index} opened {room.Hud.Current}");errors++;}
         }
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-homeCheck")>=0){
+            Application.runInBackground=true;
+            yield return null;
+            void VerifyHome(bool ok,string label){
+                if(!ok){Debug.LogError("HOME "+label);errors++;}
+            }
+            void HitHome(float x,float distance,bool fromGlass=false){
+                float u=room.Hud.Pixels;
+                var point=new Vector2(Screen.safeArea.center.x+(x-210)*u,fromGlass?room.Hud.EdgePixel-distance*u:Screen.safeArea.yMin+distance*u);
+                room.Pointer(point,true);room.Release(point);
+            }
+            Button(210,45,PetHud.Panel.Games);
+            yield return Snap("SixCards","Idle",1.4f);
+            yield return PickGame(5,PetHud.Panel.Stack);
+            yield return Snap("StackReady","Idle",.35f);
+            var stack=room.Hud.tower;
+            if(stack==null){Application.Quit(1);yield break;}
+            HitHome(120,117);
+            VerifyHome(stack.Running&&!stack.Hard,"start");
+            HitHome(355,22,true);
+            VerifyHome(stack.Paused,"pause");
+            HitHome(300,117);
+            VerifyHome(!stack.Paused,"resume");
+            float deadline=Time.unscaledTime+65;
+            bool middle=false;
+            while(stack.Running&&Time.unscaledTime<deadline){
+                if(!stack.PetTurn&&stack.State==PuddingStack.Phase.Aiming&&Mathf.Abs(stack.X)<=9)
+                    HitHome(235,160);
+                if(!middle&&stack.Height>=7){
+                    middle=true;
+                    yield return Snap("Stacking","Idle",.34f);
+                }
+                yield return null;
+            }
+            yield return Snap("PuddingResult","Idle",.25f);
+            VerifyHome(stack.Complete&&room.Life.Owned(6)&&room.Memory.Matches.Count==1,"complete and record once");
+            room.Hud.Back();
+            yield return PickGame(4,PetHud.Panel.Sketch);
+            var pad=room.Hud.sketch;
+            if(pad==null){Application.Quit(1);yield break;}
+            pad.Groups=1;pad.Next();
+            pad.Pad.Advance(pad.Word,10000);
+            pad.Finish(true);
+            VerifyHome(room.PinArt(pad.Pad)&&room.Room.Painting&&room.Life.Owned(5),"pin finished drawing");
+            room.Hud.Close();
+            yield return new WaitForSeconds(.35f);
+            float screenHeight=Screen.safeArea.height/room.Hud.Pixels;
+            HitHome(209,screenHeight-31);
+            VerifyHome(room.Hud.Current==PetHud.Panel.Decor,"open decor");
+            HitHome(137,89);
+            yield return Snap("Decor","Idle",.3f);
+            HitHome(60,177);
+            VerifyHome(room.Life.wallpaper==0&&!room.Hud.IsOpen,"cancel preview");
+            HitHome(209,screenHeight-31);
+            HitHome(283,89);HitHome(138,135);HitHome(137,89);HitHome(210,135);HitHome(210,89);
+            HitHome(282,135);HitHome(365,89);
+            yield return Snap("Trophy","Idle",.25f);
+            HitHome(207,177);
+            yield return Snap("WideView","Idle",.3f);
+            HitHome(211,31);
+            yield return new WaitForSeconds(.32f);
+            HitHome(354,177);
+            VerifyHome(room.Life.wallpaper==3&&room.Life.quilt==1&&room.Life.carpet==2&&room.Life.souvenir==6,"save room");
+            yield return Snap("Nest","Idle",.7f);
+            room.Life.RememberDay("吃了焦糖布丁");
+            room.Life.days.Add(new PetLife.Day{date=PetLife.DateKey(room.Life.clock-86400),events=new System.Collections.Generic.List<string>{"被摸了摸头"}});
+            Button(287,45,PetHud.Panel.Diary);
+            yield return new WaitForSeconds(1.4f);
+            HitHome(335,65,true);
+            VerifyHome(room.Life.bookmarks.Contains(PetLife.DateKey(room.Life.clock)),"bookmark");
+            yield return Snap("MyBook","Idle",.35f);
+            HitHome(154,110);
+            yield return Snap("MyIndex","Idle",.35f);
+            HitHome(270,65,true);
+            yield return Snap("Favorites","Idle",.2f);
+            room.Hud.Close();
+            room.Life.clock=PetLife.Now;
+            VerifyHome(!room.TryGameInvite(),"invitations off by default");
+            room.Life.inviteGames=true;
+            VerifyHome(room.TryGameInvite()&&room.Inviting&&room.InviteKind==PlayKind.Sketch,"idle invitation");
+            yield return Snap("Invitation","Idle",.55f);
+            HitHome(210,150);
+            VerifyHome(room.Hud.Current==PetHud.Panel.Sketch,"join on tap");
+            room.Hud.Close();
+            VerifyHome(!room.TryGameInvite(),"no repeat");
+            room.Hud.BeginDecor(4);
+            HitHome(334,89);HitHome(334,89);HitHome(353,177);
+            VerifyHome(!room.Room.Painting&&string.IsNullOrEmpty(room.Life.wallArt),"forget drawing");
+            Debug.Log("Home checks failed: "+errors);
+            Application.Quit(errors>0?1:0);
+            yield break;
+        }
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-rhythmCheck")>=0){
             Application.runInBackground=true;
             Button(210,45,PetHud.Panel.Games);
@@ -680,7 +773,7 @@ public class DesktopPreview : MonoBehaviour
                 }
                 g.Finger(33,0,true);
             }
-            if(!autoPaused||g.State!=RagStage.Mode.Result||g.Round.Score!=1000000)errors++;
+            if(!autoPaused||g.State!=RagStage.Mode.Result||g.Round.Score!=1000000||room.Memory.Matches.Count!=0)errors++;
             Debug.Log("Rhythm automatic score "+g.Round?.Score);
             g.ResetSong();
             room.Hud.Click(toggle);
@@ -709,6 +802,8 @@ public class DesktopPreview : MonoBehaviour
                 }
             }
             if(!paused||!jumped||g.State!=RagStage.Mode.Result||g.Round.Resolved!=g.Round.Notes.Count||g.Round.Score<800000)errors++;
+            if(room.Memory.Matches.Count!=1||room.Memory.Matches[0].kind!=PlayKind.Piano||
+                room.Memory.Matches[0].score!=g.Round.Score||room.Memory.Matches[0].bpm!=g.Bpm||!room.Life.Owned(4))errors++;
             Debug.Log($"Rhythm {g.State} paused {paused} jump {jumped} score {g.Round?.Score}");
             room.Hud.Back();
             if(!g.LibraryOpen)errors++;
@@ -838,7 +933,8 @@ public class DesktopPreview : MonoBehaviour
                 VerifyGame(room.Five.Session.Board.Count==2,"gomoku reply");
                 room.Five.Close();
                 VerifyGame(!room.Speaking,"stop on close");
-                VerifyGame(room.Memory.Matches.Count==0,"abort is not a result");
+                VerifyGame(System.Linq.Enumerable.Count(room.Memory.Matches,t=>t.kind==PlayKind.Sketch)==3,"three drawings saved");
+                VerifyGame(!System.Linq.Enumerable.Any(room.Memory.Matches,t=>t.kind==PlayKind.Gomoku),"abort is not a result");
                 room.Five.Level=GomokuLevel.Easy;
                 room.Five.Start();
                 var session=room.Five.Session;
@@ -849,7 +945,7 @@ public class DesktopPreview : MonoBehaviour
                     room.Five.Tick(2f);
                 }
                 room.Five.Close();
-                VerifyGame(session.Board.Done&&room.Memory.Matches.Count==1&&room.Memory.Matches[0].moves==session.Board.Count,"terminal memory once");
+                VerifyGame(session.Board.Done&&System.Linq.Enumerable.Count(room.Memory.Matches,t=>t.kind==PlayKind.Gomoku)==1&&room.Memory.Matches[0].moves==session.Board.Count,"terminal memory once");
                 room.Life.muted=true;
                 room.Hud.GomokuInput(start,TouchPhase.Began,-1);
                 VerifyGame(!room.Speaking&&!string.IsNullOrEmpty(room.Message)&&room.Caption(room.Message)==room.Message,"mute keeps caption");

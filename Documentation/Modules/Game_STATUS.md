@@ -1,14 +1,25 @@
 # Game · 小游戏
 
-**当前**　2026-12-24，codex/game 你画鱼猜绘图与提示改进基于 f627580。游戏页保留原有四张卡片，底部增加「你画鱼猜」横卡。
+**当前**　2026-12-31，codex/game 基于 6d7e2cb。v0.6.0 试用包新增一款合作游戏「布丁叠叠乐」，六张游戏卡共用原毛玻璃和底栏。
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
 - **已完成**　四轨节奏钢琴，共 6 首。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
+- **已完成**　已协调游戏回忆、小窝布置、自主生活、手账与普通测试包。
 - **在做**　无。
-- **未实现**　其他活动共用事件适配、模型自动旁白、其他游戏的结构化经历、进程退出后恢复棋局。
+- **未实现**　其他活动共用事件适配、模型自动旁白、进程退出后恢复棋局。
 - **依赖与协作**　核心、数据、演出、界面。保留 [Noughts](../../BigFatFish/Assets/Noughts.cs) 的 BeginRound、PlaceMark 以及 StartStarGame 和聊天 [play] 语义，参见[调用契约](../INTERFACES.md)。
-- **已知问题**　井字棋须联合 Done 判断 Result。五种游戏结算策略仍独立。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
-- **下一步建议**　主窗口与 AI 窗口确认事件消费和长期记忆边界，再将适配推广至其他活动。
+- **已知问题**　井字棋须联合 Done 判断 Result。各玩法独立判定，摘要统一保存。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
+- **下一步建议**　在红米 Note 12 Turbo 上验证保留旧档升级、切后台、触摸命中与帧率。
+
+## 2026-12-31 我们的小窝
+
+- [PuddingStack](../../BigFatFish/Assets/PuddingStack.cs) 用每个接触面上方所有布丁的平均重心计算稳定余量。大肥鱼搜索稳定位置，并按难度带一点误差。[StackView](../../BigFatFish/Assets/StackView.cs) 负责瞄准、下坠、回弹、倒塌、镜头和演出。玩家先手，合作叠满 12 或 18 层。点按或空格操作，失焦暂停。
+- [GameMemories](../../BigFatFish/Assets/GameMemories.cs) 统一六款游戏终局，查询支持本机日期、胜负、画猜、层数、曲目、成绩和连击。自动演奏、独自玩电脑、失败的联网绘图与未结算退出不写共同经历。同一谱面设置有历史成绩时，超过本机已保留最高分才会庆祝新纪录。游戏详细记录与纪念品分开存储。
+- 房间、日记、邀约和本机数据的具体操作见 [README](../../README.md)，协作边界见[接口](../INTERFACES.md)。没有引入额外模型调用。API 相关回归使用模拟响应。
+- Unity 2022.3.62f3c1 在 build 下独立工程执行 `KeepsakeCheck.Run` 退出 0。覆盖 30、60、120 帧共 72 组双难度叠塔，另有失稳、暂停、重复输入、v1 宠物与 v2 五子棋旧档、跨日、画作、去重、128 局上限、回忆筛选、撤回与对话隔离。一起跑过 MemoryChecks、GomokuCheck、RagCheck、SketchCheck 和 RoomCheck.CheckPet。日志 `build/keepsakes/checks4.log`。
+- `RoomCheck.Run` 与 `-petCheck -executeMethod GlassFaceCheck.Run` Play Mode 通过，见 room3.log 和 face.log。曾复现开场问候的口型抢占摸头的微笑权重，Checking 下取消新档问候后原断言通过。正常玩家仍保留问候。
+- Windows `Prototype.Windows` 通过。以 `-batchmode -petCheck` 分别加 `-homeCheck`、`-gameCheck`、`-chatCheck`、`-rhythmCheck`，失败数均为 0。日志在 `build/keepsakes-win/` 的 desk4、game5、chat5、piano5。并发测试须分目录，避免同时写 Home.png。编辑器 Game 视图验看过 720×828 和 564×1089 布局，竖屏图在 long*.png。
+- `Prototype.Build` 构建普通 APK 成功，日志 `build/keepsakes/android2.log`。版本 0.6.0，versionCode 6，ARM64，Android 26 至目标 35。apksigner 验证 v2 通过，与本机 0.5.0-6d7e2cb 普通包签名证书一致。没有连机实测覆盖安装或性能，无合并、推送或外发。
 
 ## 你画鱼猜
 

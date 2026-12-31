@@ -61,7 +61,7 @@ public static partial class PetDialogue
         var s=new StringBuilder();
         int count=0;
         foreach(var entry in life.history){
-            if(entry==null||entry.Contains("五子棋")||!entry.StartsWith(prefix,StringComparison.Ordinal))continue;
+            if(entry==null||entry.Contains("五子棋")||entry.Contains("井字棋")||entry.Contains("电脑游戏")||entry.Contains("你画鱼猜")||entry.Contains("和玩家演奏")||!entry.StartsWith(prefix,StringComparison.Ordinal))continue;
             if(count++>=4)break;
             s.Append(entry).Append("。");
         }

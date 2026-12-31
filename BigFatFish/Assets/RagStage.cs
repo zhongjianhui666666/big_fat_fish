@@ -53,6 +53,8 @@ public sealed class RagStage : MonoBehaviour
         OffsetMs=Mathf.Clamp(value,-200,200);
         if(!room.Checking)PlayerPrefs.SetInt(OffsetKey,OffsetMs);
     }
+    internal string PlayId;
+    internal bool NewBest {get;private set;}
     internal bool AutoPlay;
     internal bool LibraryOpen {get;private set;}
     internal float Scroll,Velocity;
@@ -170,7 +172,7 @@ public sealed class RagStage : MonoBehaviour
     public void ResetSong()
     {
         ReleaseAudio();ClearKeys();
-        Calibrating=false;LibraryOpen=false;StopScroll();State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
+        NewBest=false;Calibrating=false;LibraryOpen=false;StopScroll();State=Mode.Setup;Now=0;Round=null;Song=null;Error=null;
         melody=-1;piano=0;resumeUntil=-1;
         for(int i=0;i<2;i++){target[i]=.135f;struck[i]=-10;}
     }
@@ -201,6 +203,7 @@ public sealed class RagStage : MonoBehaviour
             var v=room.Voice;
             var voice=new VoiceSettings{volume=v.volume,enabled=v.enabled,pitch=v.pitch,formant=v.formant,chirp=v.chirp};
             vocal=voice.enabled&&voice.volume>0;
+            PlayId=Guid.NewGuid().ToString("N");
             Song=song;Round=new RagRound(song,Level);
             Round.Judged+=OnHit;
             cancel=new CancellationTokenSource();
@@ -267,7 +270,10 @@ public sealed class RagStage : MonoBehaviour
             if(AutoPlay)Round.AutoPlay(Song.Duration);else Round.Tick(Song.Duration);
             State=Mode.Result;
             ReleaseAudio();ClearKeys();
-            if(!AutoPlay&&room.Memory.Recording)room.Life.Note($"和玩家演奏《{Track.Title}》{(Excerpt?"练习段":Track.Edition)}，{Round.Score} 分，最高 {Round.Best} 连击");
+            var play=ChatMemory.MatchRecord.Music(this);
+            NewBest=room.Memory.NewMusicBest(play);
+            room.RecordPlay(play);
+            if(NewBest)room.Say("这一版破纪录啦，比上次还厉害！");
             room.Perform(Round.Miss==0?Show.Cheers:Show.Hello);
             return;
         }

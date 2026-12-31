@@ -160,7 +160,7 @@ public sealed partial class ChatMemory
     }
     // Results come only from settled games. They never enter the editable profile.
     public const int MatchLimit=128;
-    [Serializable] public sealed class MatchRecord
+    [Serializable] public sealed partial class MatchRecord
     {
         public string id,day;
         public long utc;
@@ -168,13 +168,6 @@ public sealed partial class ChatMemory
         public bool petFirst;
         public GomokuLevel level;
         public GameOutcome outcome;
-        public string Result=>outcome==GameOutcome.Win?"我赢啦":outcome==GameOutcome.Loss?"你赢啦":"打平了";
-        public string Difficulty=>level==GomokuLevel.Easy?"简单":level==GomokuLevel.Hard?"困难":"普通";
-        public string Summary=>$"{day} · {Difficulty} · {Result}\n{moves} 手 · {(petFirst?"我":"你")}先下 · 我防守 {blocks} 次";
-        internal bool Valid()=>Guid.TryParseExact(id,"N",out _)&&sequence>0&&utc>0&&utc<=253402300799L&&
-            DateTime.TryParseExact(day,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)&&
-            moves>=9&&moves<=Gomoku.Capacity&&blocks>=0&&blocks<=moves/2&&
-            Enum.IsDefined(typeof(GomokuLevel),level)&&(outcome==GameOutcome.Win||outcome==GameOutcome.Loss||outcome==GameOutcome.Draw);
     }
     public IReadOnlyList<MatchRecord> Matches=>data.matches;
     public bool Recording=>!data.stopRecording;
@@ -193,11 +186,7 @@ public sealed partial class ChatMemory
         var item=new MatchRecord{id=id,sequence=e.sequence,utc=e.utcSeconds,
             day=DateTimeOffset.FromUnixTimeSeconds(e.utcSeconds).ToLocalTime().ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
             moves=g.moves,blocks=g.petBlocks,level=g.level,outcome=g.outcome,petFirst=g.petFirst};
-        if(!item.Valid())return false;
-        var next=Copy();
-        next.matches.Insert(0,item);
-        if(next.matches.Count>MatchLimit)next.matches.RemoveAt(MatchLimit);
-        return Save(next);
+        return RecordPlay(item);
     }
     public bool ForgetGame(int index=-1)
     {
@@ -205,37 +194,17 @@ public sealed partial class ChatMemory
         var next=Copy();
         if(index<0)next.matches.Clear();else next.matches.RemoveAt(index);
         if(index<=0&&next.matches.Count>0)next.lastRematch=Math.Max(next.lastRematch,next.matches[0].utc);
-        next.epoch=Guid.NewGuid().ToString("N");
+        // Results and local recalls never enter AI context. Keep unrelated dialogue and diary pages.
         return Save(next);
     }
-    internal MatchRecord TakeOpening(long now)
+    internal MatchRecord TakeOpening(long now,PlayKind? kind=PlayKind.Gomoku)
     {
         if(!Recording||!Rematch||Matches.Count==0||now-data.lastRematch<86400)return null;
-        var last=Matches[0];
+        var last=data.matches.Find(m=>!kind.HasValue||m.kind==kind);
+        if(last==null)return null;
         if(last.utc<=data.lastRematch||last.utc>now||now-last.utc>30*86400)return null;
         var next=Copy();next.lastRematch=now;
         return Save(next)?last:null;
-    }
-    internal static bool IsGameQuery(string text)
-    {
-        if(text.StartsWith("记住")||text.StartsWith("请记住")||text.Contains("井字")||text.Contains("星星")||text.Contains("象棋")||text.Contains("围棋"))return false;
-        bool specific=text.Contains("五子棋");
-        bool previous=text.Contains("上次")||text.Contains("上局")||text.Contains("上一局")||text.Contains("上回")||text.Contains("最近");
-        bool result=text.Contains("谁赢")||text.Contains("谁输")||text.Contains("赢了")||text.Contains("输了")||
-            text.Contains("几手")||text.Contains("防守")||text.Contains("先下")||text.Contains("先手")||text.Contains("战绩");
-        if(specific)result|=text.Contains("结果")||text.Contains("难度")||text.Contains("赢")||text.Contains("输");
-        return specific&&(previous||text.StartsWith("查记忆")||text.Contains("战绩")||
-            result&&(text.Contains("昨天")||text.Contains("今天")||text.Contains("前天")||text.Contains("刚才")))||previous&&result;
-    }
-    internal string GameAnswer(string text,DateTime today)
-    {
-        string day=null;
-        if(text.Contains("昨天")||text.Contains("今天")||text.Contains("前天"))
-            day=today.AddDays(text.Contains("前天")?-2:text.Contains("昨天")?-1:0).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
-        var game=data.matches.Find(x=>day==null||x.day==day);
-        if(game==null)return "小本本里没找到对应的五子棋终局。";
-        string block=game.blocks>0?$"我还挡了 {game.blocks} 次！":"我没有成功防守。";
-        return $"记下的最近一局五子棋（{game.day}，{game.Difficulty}），{(game.petFirst?"我":"你")}先下，{game.moves} 手，{game.Result}！"+block;
     }
     // Append complete turns, independent of the small settings snapshot.
     string Archive=>ArchiveFor(data.active);

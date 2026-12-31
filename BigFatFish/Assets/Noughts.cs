@@ -3,6 +3,7 @@ using UnityEngine;
 // +1 is the pet, -1 the visitor. No presentation state lives on the board.
 public sealed class Noughts
 {
+    internal readonly string Id=System.Guid.NewGuid().ToString("N");
     public readonly int[] cells=new int[9];
     static readonly int[,] lines={{0,1,2},{3,4,5},{6,7,8},{0,3,6},{1,4,7},{2,5,8},{0,4,8},{2,4,6}};
     public int Result {get;private set;}
@@ -56,13 +57,16 @@ public partial class FishRoom
         Board=new Noughts();
         bool protest=Life.streak<=-2&&Life.clock-Life.lastGrumble>75;
         if(protest)Life.lastGrumble=Life.clock;
-        Perform(protest?Show.Refuse:Show.Hello);return true;
+        Perform(protest?Show.Refuse:Show.Hello);
+        var last=Memory.TakeOpening(PetLife.Now,PlayKind.Noughts);
+        if(last!=null)Say(last.outcome==GameOutcome.Loss?"上次你赢了，我这回要抢中间！":last.outcome==GameOutcome.Win?"上次我赢了，你先来！":"上回平手，今天再试一次。");
+        return true;
     }
     public void PlaceMark(int cell)
     {
         if(Board==null||!Board.Place(cell))return;
         if(Board.Done){
-            Life.Round(Board.Result);Save();
+            Life.Round(Board.Result);RecordPlay(ChatMemory.MatchRecord.Three(Board));
             Perform(Board.Result==0?Show.Even:Board.Result>0?
                 (Life.streak>1?Show.Laugh:Pick(Show.Proud,Show.HappyDance)):
                 (Life.streak<-1?Show.Sulk:Show.Shock));
