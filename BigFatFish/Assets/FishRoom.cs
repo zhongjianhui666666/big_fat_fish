@@ -181,7 +181,7 @@ public partial class FishRoom : MonoBehaviour
     {
         if(Life==null||DeskOpen)return false;
         if(Checking)return true; // Setup supplies an isolated in-memory store.
-        Life.Advance(PetLife.Now);
+        Life.Advance(PetLife.Now,offline:paused);
         Life.activity=Activity;
         SaveError=!Life.Save(path);
         nextSave=Time.time+30;
@@ -203,13 +203,15 @@ public partial class FishRoom : MonoBehaviour
     void OnApplicationPause(bool value)
     {
         if(!value)ApplyFrameRate();
-        paused=value;
+        if(paused==value)return;
         VoicePause(value||DeskPaused);
         if(danceBox&&danceBox.clip&&!DeskPaused){
             if(value)danceBox.Pause();else danceBox.UnPause();
         }
         if(value){hud?.MusicGame?.PauseSong();hud?.PauseGomoku();hud?.PauseSketch();hud?.PauseStack();Echo?.Stop();Release(Vector2.zero,true);Save();}
-        else if(Life!=null){Life.Advance(PetLife.Now);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
+        else if(Life!=null){Life.Advance(PetLife.Now,offline:true);if(Life.caught&&!InStudio&&!AtGlass)Catch();}
+        // Save on entry settles foreground time. Later saves while paused count as rest.
+        paused=value;
     }
     void OnApplicationFocus(bool focused){if(!focused)hud?.PauseStack();}
     void OnApplicationQuit()=>Save();

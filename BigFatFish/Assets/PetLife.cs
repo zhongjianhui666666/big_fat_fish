@@ -62,14 +62,16 @@ public sealed partial class PetLife
         mood=value;
         moodEnd=clock+seconds;
     }
-    public void Advance(long now)
+    public void Advance(long now,bool offline=false)
     {
         if(clock==0)clock=now;
         if(now<=clock)return;
         float hours=Math.Min(48,(now-clock)/3600f);
         clock=now;
         fullness=Mathf.Max(0,fullness-4*hours);
-        energy=Mathf.Clamp(energy+(activity=="Sleep"?24:-2)*hours,0,100);
+        // Eight hours away restores a full bar. Keep the faster in-bed recovery.
+        float hourlyEnergy=activity=="Sleep"?24f:offline?12.5f:-2f;
+        energy=Mathf.Clamp(energy+hourlyEnergy*hours,0,100);
         if(fullness<=0 && !caught && now-lastSnack>=43200)
         {
             lastSnack=now;
@@ -104,7 +106,7 @@ public sealed partial class PetLife
                 var p=JsonUtility.FromJson<PetLife>(File.ReadAllText(file));
                 if(p==null||p.version!=1||p.history==null||p.clock<1||p.clock>253402300799L||
                     !(p.fullness>=0&&p.fullness<=100&&p.energy>=0&&p.energy<=100))continue;
-                p.Advance(now);
+                p.Advance(now,offline:true);
                 return p;
             }catch(Exception e){Debug.LogWarning(e.Message);}
         }
