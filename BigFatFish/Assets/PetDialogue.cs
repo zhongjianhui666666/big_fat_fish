@@ -188,6 +188,28 @@ public partial class FishRoom
     string sessionKey;
     public bool HasTrial=>!string.IsNullOrEmpty(friendsKey);
     public bool UsingTrial=>HasTrial&&friendsKey==sessionKey;
+    internal string KeyNotice {get;private set;}
+    bool LocalKeyStore=>!Checking&&!Application.isEditor;
+    static bool ValidKey(string value)
+    {
+        if(value==null||value.Length>180)return false;
+        foreach(var c in value)if(c<'!'||c>'~')return false;
+        return true;
+    }
+    void RestoreCredentials()
+    {
+        if(LocalKeyStore){
+            try{
+                string saved=FishCredentials.Read();
+                if(!ValidKey(saved))throw new System.InvalidOperationException();
+                if(saved.Length>0){sessionKey=saved;return;}
+            }catch(System.Exception){
+                KeyNotice="未能读取本机密钥，请重新保存或清除";
+                return;
+            }
+        }
+        if(HasTrial)sessionKey=friendsKey;
+    }
     public void UseTrial(){if(HasTrial)Configure(friendsKey);}
     public bool Connected=>!string.IsNullOrEmpty(sessionKey);
     public bool Waiting=>pendingChat!=null;
@@ -248,8 +270,17 @@ public partial class FishRoom
     }
     public bool Configure(string value)
     {
-        value=value.Trim();
-        foreach(var c in value)if(c<'!'||c>'~')return false;
+        value=value?.Trim();
+        if(!ValidKey(value))return false;
+        KeyNotice=null;
+        if(LocalKeyStore){
+            try{FishCredentials.Write(value==friendsKey?"":value);}
+            catch(System.Exception){
+                KeyNotice=value.Length==0||value==friendsKey
+                    ?"本机清除失败，旧密钥可能仍在，请重试"
+                    :"仅本次生效，未能更新本机密钥，请重试";
+            }
+        }
         if(recapWeb!=null){recapWeb.Abort();recapWeb=null;recapQueue.Clear();forced.Clear();retried.Clear();RecapStatus=null;}
         CancelChat();sessionKey=value;return true;
     }

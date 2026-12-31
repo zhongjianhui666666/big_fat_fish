@@ -182,7 +182,7 @@ public sealed partial class PetHud
                 if(Hit(155,y+132,214,54)){
                     if(room.HasTrial&&string.IsNullOrWhiteSpace(keyDraft)){room.UseTrial();invalidKey=false;}
                     else invalidKey=string.IsNullOrWhiteSpace(keyDraft)||!room.Configure(keyDraft);
-                    if(!invalidKey)Back();
+                    if(!invalidKey){keyDraft="";if(room.KeyNotice==null)Back();}
                 }
                 break;
         }
@@ -267,11 +267,15 @@ public sealed partial class PetHud
                 break;
             case Panel.Key:
                 Box(51,y+52,318,43,"E6EFFB",12);
-                Text(invalidKey?"请检查密钥格式":room.HasTrial?"重启默认使用共享额度，个人密钥仅本次有效。":"密钥只在本次运行使用，不写入存档。",45,y+97,330,30,12,Muted);
+                string tip=room.UsingTrial?"使用共享额度，填入个人密钥后优先使用":
+                    room.Connected?"个人密钥已保存在本机，清除后不再自动读取":
+                    "个人密钥加密保存在本机，下次启动自动使用";
+                Text(invalidKey?"请检查密钥格式":room.KeyNotice??tip,45,y+97,330,30,12,
+                    invalidKey||room.KeyNotice!=null?"BA485D":Muted);
                 Box(50,y+134,99,46,"EAF4FF",15);
-                Text(room.HasTrial?"本次停用":"清除",50,y+134,99,46,14,Ink,true);
+                Text(room.UsingTrial?"本次停用":"清除",50,y+134,99,46,14,Ink,true);
                 Box(155,y+134,214,46,"486CC5",15);
-                Text(room.HasTrial&&string.IsNullOrWhiteSpace(keyDraft)?"使用共享测试额度":"使用 DeepSeek",155,y+134,214,46,14,"FFFFFF",true);
+                Text(room.HasTrial&&string.IsNullOrWhiteSpace(keyDraft)?"恢复共享并清除个人密钥":"保存并使用",155,y+134,214,46,14,"FFFFFF",true);
                 break;
         }
     }

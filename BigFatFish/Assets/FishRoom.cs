@@ -46,7 +46,7 @@ public partial class FishRoom : MonoBehaviour
         QualitySettings.antiAliasing=Application.isMobilePlatform?2:4;
         Setup();
         if(!enabled)return;
-        UseTrial();
+        RestoreCredentials();
         Echo=new EchoShell(gameObject);
         hud=new PetHud(this);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR

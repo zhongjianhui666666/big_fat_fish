@@ -11,8 +11,8 @@ using Object=UnityEngine.Object;
 
 public static class Prototype
 {
-    const string Version="0.6.0";
-    const int BuildNumber=6;
+    const string Version="0.6.4";
+    const int BuildNumber=10;
     const string ScenePath="Assets/Room.unity";
     const string Private="Assets/Private/";
     public static void Prepare()
@@ -161,7 +161,7 @@ public static class Prototype
     }
     public static void Init(){Prepare();Preview();}
     [MenuItem("BigFatFish/Build Windows preview")]
-    public static void Windows()=>WindowsPlayer(ScenePath,"../build/Windows-0.6");
+    public static void Windows()=>WindowsPlayer(ScenePath,"../build/Windows-"+Version);
     static void WindowsPlayer(string scene,string folder)
     {
         if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
@@ -170,6 +170,7 @@ public static class Prototype
         PlayerSettings.defaultScreenHeight=828;
         PlayerSettings.resizableWindow=true;
         PlayerSettings.bundleVersion=Version;
+        LauncherArt.Bake();
         Directory.CreateDirectory(folder);
         var report=BuildPipeline.BuildPlayer(new[]{scene},folder+"/BigFatFish.exe",
             BuildTarget.StandaloneWindows64,BuildOptions.None);
@@ -177,11 +178,12 @@ public static class Prototype
         Debug.Log("Windows preview built");
     }
     [MenuItem("BigFatFish/Build Android")]
-    public static void Build()=>AndroidPlayer(ScenePath,"../build/BigFatFish-0.6.apk");
+    public static void Build()=>AndroidPlayer(ScenePath,"../build/BigFatFish-"+Version+".apk");
     static void AndroidPlayer(string scene,string output)
     {
         if(!Resources.Load<GameObject>("Fish")) throw new Exception("Missing private prefab");
         Directory.CreateDirectory("../build");
+        LauncherArt.Bake();
         PlayerSettings.Android.bundleVersionCode=BuildNumber;
         PlayerSettings.bundleVersion=scene==ScenePath?Version:Version+"-friends";
         var report=BuildPipeline.BuildPlayer(new[]{scene},output,BuildTarget.Android,BuildOptions.None);

@@ -1,5 +1,7 @@
 # Tooling · 构建与验收
 
+**0.6.4**　基于 v0.6.0，Android versionCode 10。Prototype.Build 和 Prototype.Windows 使用 LauncherArt 从原有模型生成应用图标，私有图像留在 Assets/Private/Launcher。构建产物为 build/BigFatFish-0.6.4.apk 和 build/Windows-0.6.4。
+
 **当前** v0.6.0 本地测试。Prototype.Build 与 Prototype.Windows 普通构建输出 0.6.0，Android versionCode 6。调试签名已核对。新增 KeepsakeCheck.Run 与 Windows -petCheck -homeCheck。独立测试目录仅同步运行素材和脚本，禁止向外发送含内置额度的 Friends 测试包。当前未测试真实 Android 安装。 验收证据见[游戏状态页](Game_STATUS.md)。
 
 **历史** v0.5 已有实现。speechWin64Windows.log、speechWin64Friends.log 显示 Windows 构建完成，speechAndroidBuild.log、speechAndroidFriends.log 显示 APK 成功。Windows-0.5/console2.log 记录 Console 零失败（本机 build/ 历史记录，未复跑）。
