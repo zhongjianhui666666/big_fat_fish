@@ -106,6 +106,20 @@ public sealed partial class PetHud
             if(MusicGame.Live)MusicGame.PauseSong();
             else if(MusicGame.State==RagStage.Mode.Paused)MusicGame.ResumeSong();
         }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        var game=MusicGame;
+        if(game.Live&&game.ReadTouch(out var batch)){
+            if(batch==null)return;
+            for(int i=0;i<batch.Length&&game.Live;i+=5){
+                float age=Mathf.Max(0,batch[i])*.001f;
+                int id=batch[i+1];
+                if(id<0||batch[i+2]==0)game.Finger(id,-1,false,age);
+                else MusicPress(new Vector2(batch[i+3]*.00001f*Screen.width,
+                                            batch[i+4]*.00001f*Screen.height),id,age);
+            }
+            return;
+        }
+#endif
         if(Input.touchCount>0){
             for(int i=0;i<Input.touchCount&&Current==Panel.Rhythm;i++){
                 var t=Input.GetTouch(i);
@@ -145,14 +159,18 @@ public sealed partial class PetHud
             if(card.Contains(point)&&card.Contains(g.DragStart)){g.SelectTrack(i);break;}
         }
     }
-    internal void MusicPress(Vector2 pos,int finger)
+    internal void MusicPress(Vector2 pos,int finger,float age=0)
     {
         if(!GlassReady||lift>0)return;
         var g=MusicGame;
         float x=(pos.x-ox)/unit,y=(pos.y-oy)/unit,mid=MusicCenter,gap=RowGap;
         if(g.Live){
             if(y>=Rim&&y<Rim+40){if(x>=316)g.PauseSong();return;}
-            if(y>=Rim+40&&x>=17&&x<403)g.Finger(finger,Mathf.Clamp((int)((x-30)/90),0,3),true);
+            if(y>=Rim+40&&x>=17&&x<403){
+                float z=Mathf.InverseLerp(Rim+48,Dock-64,y);
+                int lane=Mathf.Clamp(Mathf.FloorToInt(2+(x-210)/LaneWidth(z)),0,3);
+                g.Finger(finger,lane,true,age);
+            }
             return;
         }
         if(y>=Dock){
@@ -161,6 +179,7 @@ public sealed partial class PetHud
         }
         if(g.Calibrating){
             if(y<Rim+42||Mathf.Abs(y-mid-65)<21)g.Calibrating=false;
+            else if(Mathf.Abs(y-mid-116)<21)g.Diagnostics=!g.Diagnostics;
             else if(Mathf.Abs(y-mid)<22)g.AdjustOffset(x<146?g.OffsetMs-10:x>274?g.OffsetMs+10:0);
             return;
         }
@@ -210,6 +229,7 @@ public sealed partial class PetHud
             Text(g.OffsetMs+" ms",140,center-21,140,42,19,Ink,true);
             BoardButton("+10",280,center-21,100);
             BoardButton("完成",40,center+44,340,true);
+            BoardButton(g.Diagnostics?"触摸诊断 · 开":"触摸诊断 · 关",40,center+95,340,g.Diagnostics);
             return;
         }
         BoardHeader(g.Track.Title);
@@ -240,18 +260,19 @@ public sealed partial class PetHud
             BoardButton("练习段  "+g.Track.Time(g.Bpm,true),34,TempoY+gap-21,172,g.Excerpt);
             BoardButton(g.Track.Edition+"  "+g.Track.Time(g.Bpm),214,TempoY+gap-21,172,!g.Excerpt);
             if(Dock-TempoY-gap>113)
-                Text(g.AutoPlay?"大肥鱼自动演奏   ·   不记录成绩":"短音点按   ·   长音按住   ·   空格暂停",34,(TempoY+gap+Dock-36)/2-14,352,28,13,Ink,true);
+                Text(g.AutoPlay?"大肥鱼自动演奏   ·   不记录成绩":"金色宽音按任一处   ·   长音按住   ·   最多双押",34,(TempoY+gap+Dock-36)/2-14,352,28,13,Ink,true);
             float bottom=Dock-57;
             Box(34,bottom,140,42,"FFFFFFDD",16);
             Text("自动演奏",39,bottom,78,42,14,Ink,true);
             Box(120,bottom+10,42,22,g.AutoPlay?"415DC1":"9AA9C5",11);
             Box(g.AutoPlay?142:122,bottom+12,18,18,"FFFFFF",9);
-            BoardButton(g.AutoPlay?"观看演奏":"开始合奏  ·  D F J K",184,bottom,202,true);
+            BoardButton(g.AutoPlay?"观看演奏":Application.isMobilePlatform?"开始合奏":"开始合奏  ·  D F J K",184,bottom,202,true);
             return;
         }
         bool paused=g.State==RagStage.Mode.Paused;
         var r=g.Round;
         string rank=r.Score==1000000?"全完美":r.Miss==0?"全连击":"演奏结束";
+        if(g.NewBest)rank=rank=="演奏结束"?"新纪录":rank+" · 新纪录";
         Text(g.AutoPlay?(paused?"自动演奏已暂停":"自动演奏结束  ·  不计成绩"):paused?"已暂停":rank+"   "+r.Score.ToString("N0"),25,mid-102,370,34,21,Ink,true);
         ResultStat(48,"PERFECT",r.Perfect,"FFF2CE","885311",mid);
         ResultStat(158,"GOOD",r.Good,"D8FCF7","0E6967",mid);
@@ -270,7 +291,7 @@ public sealed partial class PetHud
 
     // Project the four lanes from a narrow horizon to the stationary hit line.
     static float LaneWidth(float z)=>47+43*z;
-    static float LaneX(float z,int lane)=>210+(lane-1.5f)*LaneWidth(z);
+    static float LaneX(float z,float lane)=>210+(lane-1.5f)*LaneWidth(z);
     void Rail(float x,float y,float endX,float endY,float thickness,string color)
     {
         var old=GUI.matrix;
@@ -455,30 +476,53 @@ public sealed partial class PetHud
         for(int i=last-1;i>=round.First;i--){
             var n=round.Notes[i];
             if(n.state==RagNote.State.Hit||n.state==RagNote.State.Miss)continue;
-            float z=n.state==RagNote.State.Holding?1:Z(n.time),x=LaneX(Mathf.Min(1,z),n.lane),y=top+z*span,width=LaneWidth(z)*.81f;
-            string color=LaneColor[n.lane];
+            float z=n.state==RagNote.State.Holding?1:Z(n.time),x=LaneX(Mathf.Min(1,z),n.Center),y=top+z*span,width=LaneWidth(Mathf.Min(1,z))*(n.width-.19f);
+            string color=n.width>1?"FFD276":LaneColor[n.lane];
             if(n.end>n.time){
                 float tail=Z(n.end);
-                Rail(LaneX(tail,n.lane),top+tail*span,x,y,width*.32f,color);
+                Rail(LaneX(tail,n.Center),top+tail*span,x,y,width*.32f,color);
                 if(n.state==RagNote.State.Holding){
                     float light=Mathf.Repeat(g.Now*4,1);
-                    Shine(g,LaneX(Mathf.Lerp(tail,z,light),n.lane),top+span*Mathf.Lerp(tail,z,light),47,74,"FFFFFF",.86f);
+                    Shine(g,LaneX(Mathf.Lerp(tail,z,light),n.Center),top+span*Mathf.Lerp(tail,z,light),47,74,"FFFFFF",.86f);
                 }
-                Rail(LaneX(tail,n.lane),top+tail*span,x,y,3,"FFFFFFA0");
+                Rail(LaneX(tail,n.Center),top+tail*span,x,y,3,"FFFFFFA0");
             }
             Shine(g,x,y,width*1.35f,36,color,.43f);
             Box(x-width/2,y-3,width,12,"090E29AA",6);
-            var old=GUI.color;
-            GUI.color=old*C(color);
-            GUI.DrawTexture(R(x-width/2,y-7,width,15),g.NoteSkin);
-            GUI.color=old;
-            Box(x-width*.42f,y-5,width*.84f,2,"FFFFFFA8",1);
+            if(n.width>1){
+                // One uninterrupted gold cap and a single central gem denote one press.
+                Box(x-width/2,y-7,width,15,"FFBD4F",7);
+                Box(x-width/2+2,y-6,width-4,10,"FFE19B",5);
+                Box(x-width/2+5,y-5,width-10,2,"FFF9DF",1);
+                Dot(x,y,13,"C77B2E");
+                Dot(x,y,9,"FFFBE4");
+                for(int sign=-1;sign<=1;sign+=2){
+                    Rail(x+sign*17,y-3,x+sign*12,y,2,"BC7028");
+                    Rail(x+sign*17,y+3,x+sign*12,y,2,"BC7028");
+                }
+            }else{
+                var old=GUI.color;
+                GUI.color=old*C(color);
+                GUI.DrawTexture(R(x-width/2,y-7,width,15),g.NoteSkin);
+                GUI.color=old;
+                Box(x-width*.42f,y-5,width*.84f,2,"FFFFFFA8",1);
+                if(n.mask!=n.Lanes)Dot(x,y,5,"FFFFFF");
+            }
             float glint=Mathf.Repeat(g.Now*1.8f+n.lane*.21f,1);
             Box(x+width*(glint*.72f-.36f)-3,y-5,6,2,"FFFFFF",1);
-            if((n.mask&(n.mask-1))!=0)Dot(x,y,5,"FFFFFF");
             if(n.end>n.time)Box(x-7,y-1,14,3,"38326B9D",2);
         }
         for(int lane=0;lane<4;lane++)DrawBurst(g,lane,line);
+        if(g.Diagnostics){
+            var q=g.InputQueue;
+            Box(36,top+5,348,22,"111933E6",9);
+            Text($"{1/Mathf.Max(.001f,Time.smoothDeltaTime):0} FPS   ·   按下 {q.Presses}   ·   取消 {q.Cancels}   ·   触摸等待 {q.LastDelay} ms",36,top+5,348,22,12,"FFFFFF",true);
+            for(int i=0;i<4;i++)if(q.Counts[i]>0){
+                float x=LaneX(1,i);
+                Dot(x,line-24,10,"7BFAE9");
+                Text(q.Counts[i].ToString(),x-12,line-36,24,24,13,Ink,true);
+            }
+        }
         if(g.Now<RagScore.Lead){
             int clicks=Mathf.CeilToInt((RagScore.Lead-g.Now)/(2*g.Song.Step));
             Text(clicks>4?"准备":clicks.ToString(),94,top+span*.24f,232,36,22,"FFFFFF",true);

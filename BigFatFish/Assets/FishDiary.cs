@@ -14,6 +14,7 @@ public sealed partial class PetLife
         public List<string> events=new List<string>();
     }
     public List<Day> days=new List<Day>();
+    public List<string> bookmarks=new List<string>();
     public static string DateKey(long utc)=>DateTimeOffset.FromUnixTimeSeconds(utc).ToLocalTime().ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
     public void RememberDay(string text)
     {
@@ -30,8 +31,20 @@ public sealed partial class ChatMemory
     [Serializable] public sealed class DiaryEntry { public string day,text,stamp; }
     public sealed class Leaf
     {
-        public string day,games="",activities="",user="",last="";
-        public int chats;
+        public string day,art="",games="",activities="",user="",last="";
+        public int chats,plays;
+        public MatchRecord feature;
+        int included;
+        public string Headline=>feature!=null?feature.Name+"的一页":lines.Count>0?"小窝里的今天":chats>0?"我们说过的话":"留给今天的空白";
+        internal void AddGame(MatchRecord match)
+        {
+            plays++;
+            if(feature==null)feature=match;
+            int bit=1<<(int)match.kind;
+            if((included&bit)!=0)return;
+            included|=bit;
+            games+=match.Story;
+        }
         internal int revision;
         internal bool past;
         public readonly List<string> lines=new List<string>();
@@ -47,7 +60,8 @@ public sealed partial class ChatMemory
                 if(game!=null&&game!=lines[0]&&game!=lines[lines.Count-1])sb.Append(game);
             }
             if(lines.Count>1)sb.Append(lines[lines.Count-1]);
-            if(sb.Length==0&&games.Length==0)sb.Append("今天这一页还空着。先画一颗小星星，给待会儿的故事留点地方。");
+            if(plays>1)sb.Append("今天一起玩了").Append(plays).Append("局。");
+            if(sb.Length==0&&games.Length==0&&art.Length==0)sb.Append("今天这一页还空着。先画一颗小星星，给待会儿的故事留点地方。");
             return sb.ToString();
         }
         string lastQuestion;
@@ -100,13 +114,22 @@ public sealed partial class ChatMemory
             return leaf;
         }
         For(today);
+        if(life.bookmarks!=null)foreach(var date in life.bookmarks)
+            if(DateTime.TryParseExact(date,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)&&string.CompareOrdinal(date,today)<=0)For(date);
+        if(DateTime.TryParseExact(life.artDate,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)&&string.CompareOrdinal(life.artDate,today)<=0)
+            For(life.artDate).art="今天挑了幅画挂在床头。睡前一抬眼就能看见啦。";
         if(life.days!=null)foreach(var day in life.days){
             if(day?.events==null||!DateTime.TryParseExact(day.date,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None,out _)||string.CompareOrdinal(day.date,today)>0)continue;
             var leaf=For(day.date);
             foreach(string fact in day.events){
+                if(string.IsNullOrWhiteSpace(fact))continue;
                 leaf.activities+="事件"+(leaf.lines.Count+1)+"："+fact+"。\n";
                 string line=fact=="被戳了一下"?"你戳了我一下。哼，我可是有记小账的！":fact=="吃了焦糖布丁"?"焦糖布丁太好吃了！明天还想要。":
+                    fact=="早起伸了个懒腰"?"早上伸了个长长的懒腰，差点碰到头上的小灯。":
+                    fact=="在午后的光里打盹"?"午后的光软乎乎的，我偷偷眯了一小会儿。":
+                    fact=="傍晚哼起歌"?"傍晚自己哼了一小段。下回，想拉你一起弹琴。":
+                    fact=="走到床头欣赏挂画"?"今天又溜去床头看画了。越看越喜欢。":
                     fact=="被摸了摸头"?"你摸摸我的头，我差点舒服得睡着了。":
                     fact=="吃了香烤鱼饼"?"香烤鱼饼进了肚子，真香！":
                     fact=="井字棋输了"?"井字棋输给你了。哼，下次我要先抢中间！":
@@ -118,7 +141,7 @@ public sealed partial class ChatMemory
         foreach(var game in Matches){
             if(string.CompareOrdinal(game.day,today)>0)continue;
             var leaf=For(game.day);
-            if(leaf.games.Length==0)leaf.games=$"五子棋下了{game.moves}手，{game.Result}！";
+            leaf.AddGame(game);
         }
         void Include(Turn t){if(t.utc<=life.clock+1&&Eligible(t)&&!t.question.StartsWith("[图片]"))For(PetLife.DateKey(t.utc)).Add(t);}
         foreach(var t in recent)Include(t);
@@ -202,6 +225,8 @@ public sealed partial class PetHud
     int linesPerPage=1;
     void OpenDiary()
     {
+        room.Life.bookmarks??=new List<string>();
+        indexOpen=starredOnly=false;activeInk=null;
         leaves=room.Memory.Pages(room.Life);
         leafIndex=leaves.Count-1;part=flipDir=0;
         var leaf=leaves[leafIndex];
@@ -210,6 +235,7 @@ public sealed partial class PetHud
     void TurnLeaf(int direction)
     {
         if(leaves==null||flipDir!=0)return;
+        if(indexOpen){MoveIndex(direction);return;}
         int old=leafIndex,oldPart=part;
         if(direction>0&&(part+1)*linesPerPage<inkLines.Count)part++;
         else if(direction<0&&part>0)part--;
@@ -222,10 +248,13 @@ public sealed partial class PetHud
     }
     void DiaryTap(Vector2 pos)
     {
-        if(leaves==null)return;
+        if(leaves==null||flipDir!=0)return;
+        if(indexOpen){DiaryIndex(Rim,Dock-Rim-8,pos);return;}
+        if(R(310,Rim+44,49,47).Contains(pos)){room.Bookmark(leaves[leafIndex].day);return;}
+        if(R(117,Dock-54,74,42).Contains(pos)){ShowIndex();return;}
         if(R(35,Dock-54,90,42).Contains(pos))TurnLeaf(-1);
         else if(R(295,Dock-54,90,42).Contains(pos))TurnLeaf(1);
-        else if(R(128,Dock-54,164,42).Contains(pos)){
+        else if(R(193,Dock-54,100,42).Contains(pos)){
             if(!room.Connected){returnTo=Panel.Diary;Open(Panel.Key);}
             else room.WriteDiary(leaves[leafIndex]);
         }
@@ -235,12 +264,17 @@ public sealed partial class PetHud
         if(leaves==null)return;
         float top=y+46,bottom=y+height-51,hh=bottom-top;
         if(hh<110)return;
+        if(indexOpen){DiaryIndex(y,height,null);return;}
         float t=flipDir==0?1:Mathf.SmoothStep(0,1,(Time.unscaledTime-flipStart)/.46f);
         bool old=t<.5f;
         int index=old?fromPage:leafIndex;
         var leaf=leaves[index];
         var written=room.Memory.Written(leaf);
-        string ink=(written??leaf.Local())+leaf.games;
+        if(inkLeaf!=leaf||cachedWritten!=written||activeInk==null||inkScale!=unit){
+            inkLeaf=leaf;cachedWritten=written;
+            leafInk=(written??leaf.Local())+leaf.art+leaf.games;
+        }
+        string ink=leafInk;
         if(ink!=activeInk||inkScale!=unit){
             inkScale=unit;
             activeInk=ink;inkLines.Clear();
@@ -261,8 +295,9 @@ public sealed partial class PetHud
                 inkLines.Add(ink.Substring(n,end-n));n=end;
             }
         }
-        float gap=hh<211?19:23;
-        linesPerPage=Mathf.Max(1,(int)((hh-78)/gap));
+        bool decorated=hh>=234;
+        float gap=hh<211?19:23,sticker=decorated?72:0;
+        linesPerPage=Mathf.Max(1,(int)((hh-78-sticker)/gap));
         int parts=Mathf.Max(1,(inkLines.Count+linesPerPage-1)/linesPerPage);
         if(!old)part=Mathf.Clamp(part,0,parts-1);
         int number=old?fromPart:part;
@@ -282,13 +317,15 @@ public sealed partial class PetHud
             float cy=top+21+j*(hh-50)/3;
             Dot(60,cy,6,"BCAA87");Box(41,cy-2,21,4,"F8D993",2);
         }
-        Box(321,top-2,24,39,"E77E88",2);
-        Text("★",321,top+4,24,23,14,"FFF4C5",true);
+        bool marked=room.Life.bookmarks.Contains(leaf.day);
+        Box(317,top-2,32,39,marked?"E56D77":"B2BFDD",3);
+        Text(marked?"★":"☆",317,top+3,32,27,19,"FFF9E0",true);
+        if(decorated)DaySticker(leaf,top+44);
         var d=DateTime.ParseExact(leaf.day,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
         Text($"{d.Month} 月 {d.Day} 日",88,top+11,124,29,19,"485680",true,TextAnchor.MiddleLeft);
         Text($"{d.Year}   星期"+"日一二三四五六"[(int)d.DayOfWeek],206,top+14,103,23,11,"99775F");
         for(int i=0;i<linesPerPage;i++){
-            float yy=top+43+i*gap;
+            float yy=top+43+sticker+i*gap;
             Box(83,yy+gap-1,268,.8f,"D7D9D4");
             int n=number*linesPerPage+i;
             if(n<inkLines.Count)Label(inkLines[n],87,yy,267,gap-1,13,"414C70");
@@ -312,7 +349,10 @@ public sealed partial class PetHud
         float bar=y+height-45;
         Text("‹ 前一页",33,bar,90,39,13,index>0||number>0?Ink:Muted,true);
         Text("后一页 ›",295,bar,90,39,13,index+1<leaves.Count||number+1<parts?Ink:Muted,true);
-        Box(128,bar+2,164,35,"FFFFFFCE",16);
-        Text(room.WritingDiary?"正在落笔…":!room.Connected?"本机日记 · 配置 AI":leaf.Material(room.Memory.Activity).Length==0?"本机日记":room.DiaryNotice??(written==null?"请大肥鱼写日记":"再写一版"),128,bar,164,39,12,"485FA4",true);
+        Box(118,bar+2,71,35,"FFFFFFCE",14);
+        Text("目录",118,bar,71,39,13,Ink,true);
+        Box(194,bar+2,99,35,"FFFFFFCE",14);
+        string action=room.WritingDiary?"正在落笔…":!room.Connected?"配置 AI":leaf.Material(room.Memory.Activity).Length==0?"本机日记":room.DiaryNotice!=null?"重试":written==null?"AI 写日记":"再写一版";
+        Text(action,194,bar,99,39,12,"485FA4",true);
     }
 }

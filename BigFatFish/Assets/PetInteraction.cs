@@ -133,7 +133,8 @@ public partial class FishRoom
         int hour=System.DateTimeOffset.FromUnixTimeSeconds(now).ToLocalTime().Hour;
         bool sleepy=Life.night||hour>=22||hour<7;
         if(Life.energy<22&&now-Life.lastNap>90){Visit("Bed");return;}
-        if(TryMoodIdle())return;
+        if(!sleepy&&TryGameInvite())return;
+        if(TryRoutine()||TryMoodIdle())return;
         if(Life.fullness<25&&now-Life.lastSearch>=75){
             Life.lastSearch=now;Perform(Show.Search);Save();return;
         }
@@ -143,6 +144,7 @@ public partial class FishRoom
             if(weight<=0||name==Life.lastRoutine)return;
             sum+=weight;if(Random.value*sum<weight)pick=name;
         }
+        if(Room.Painting&&!Life.hideArt&&!sleepy&&now-Life.lastArtVisit>300)Offer("Picture",4);
         Offer("Stretch",2);Offer("Nod",sleepy?5:1);Offer("Hum",2);
         Offer("Hello",now-Life.lastStroke<120?3:1);
         Offer("Jump",sleepy?.3f:1);Offer("Read",2);Offer("Walk",2);
@@ -153,6 +155,7 @@ public partial class FishRoom
         if(Life.energy>30)Offer("Game",1.4f);
         Life.lastRoutine=pick;
         switch(pick){
+            case "Picture":VisitPainting();break;
             case "Bed":case "Read":Visit(pick);break;
             case "Game":Visit("Game",true);break;
             case "Walk":Walk(Home+Vector3.right*(PetPosition.x>0?-.36f:.36f));break;

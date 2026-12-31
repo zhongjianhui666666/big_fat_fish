@@ -19,24 +19,18 @@ public sealed partial class PetHud
         }
     }
     float SketchBar=>Mathf.Min(SketchBottom-76,SketchPaper.yMax+65);
-    void SketchBanner(Rect card,bool pressed)
+    void SketchArt(float cx,float cy,float d)
     {
-        float x=card.x,y=card.y+(pressed?2:0),h=card.height,cy=y+h/2;
-        Box(x,y+3,card.width,h,"37589530",16);
-        Box(x,y,card.width,h,pressed?"FFE5E9":"FFF6F5",16);
-        float d=h*.78f;
-        Box(x+9,cy-d/2,d*1.35f,d,"FFDDE6",10);
-        Dot(x+9+d*.67f,cy,d*.78f,"FFFCF2");
-        for(int i=0;i<4;i++){
-            float a=i*1.38f+Time.unscaledTime*.35f;
-            Dot(x+9+d*(.67f+.25f*Mathf.Cos(a)),cy+d*.25f*Mathf.Sin(a),d*.19f,SketchPad.Colors[i+2]);
+        Box(cx-.6f*d,cy-.38f*d,1.2f*d,.84f*d,"DB96AE",9);
+        Box(cx-.6f*d,cy-.43f*d,1.2f*d,.84f*d,"FFF9E8",9);
+        Dot(cx,cy,d*.75f,"FFDBB0");
+        for(int i=0;i<5;i++){
+            float angle=i*1.2566f+Time.unscaledTime*.3f;
+            Dot(cx+Mathf.Cos(angle)*d*.24f,cy+Mathf.Sin(angle)*d*.24f,d*.16f,SketchPad.Colors[i+2]);
         }
-        float tx=x+25+d*1.35f;
-        Text("你画鱼猜",tx,cy-(h>=56?23:15),154,30,17,Ink,true,TextAnchor.MiddleLeft);
-        if(h>=56)Text("轮流作画  ·  60 秒猜题",tx,cy+4,188,20,12,Muted,false,TextAnchor.MiddleLeft);
-        Box(x+267,cy-12,48,24,"FFDFE8",11);
-        Text("新游",x+267,cy-12,48,24,12,"AA4568",true);
-        CardArrow(x+338,cy);
+        Dot(cx,cy,d*.14f,"FFF9E8");
+        Rail(cx+.25f*d,cy+.41f*d,cx+.63f*d,cy-.21f*d,d*.12f,"385B9C");
+        Rail(cx+.25f*d,cy+.37f*d,cx+.63f*d,cy-.25f*d,d*.09f,"78ADFF");
     }
     internal void PauseSketch(){if(SketchPlaying)sketch.Pause();}
     void SketchBack()
@@ -101,7 +95,11 @@ public sealed partial class PetHud
             if(g.Done||g.Paused){
                 if(Hit(32,SketchBar,356,42)){
                     if(g.Done)g.Next();else g.Paused=false;
-                }else if(Hit(32,SketchBar+44,356,34))g.Setup();
+                }else if(g.Done&&g.Pad.HasMarks&&Hit(210,SketchBar+44,178,34)){
+                    if(g.Pin==2)return;
+                    if(g.Pin==0&&room.Room.Painting)g.Pin=1;
+                    else g.Pin=room.PinArt(g.Pad)?2:3;
+                }else if(Hit(32,SketchBar+44,178,34)||g.Paused&&Hit(210,SketchBar+44,178,34))g.Setup();
                 return;
             }
             if(g.Failed){
@@ -254,7 +252,11 @@ public sealed partial class PetHud
             Text(g.Paused?"倒计时已暂停":"答案  ·  "+g.Word.Name,92,cy-10,236,22,14,Ink,true);
             Text("猜中次数    你 "+g.Player+"   ·   大肥鱼 "+g.Fish,92,cy+13,236,24,12,Muted);
             BoardButton(g.Paused?"继续游戏":g.PlayerDraws?"交换  ·  大肥鱼画":"交换  ·  轮到我画",32,bar,356,true);
-            Text("重新选题库",32,bar+44,356,34,14,Ink,true);
+            Text("重新选题库",32,bar+44,g.Paused?356:178,34,14,Ink,true);
+            if(g.Done&&g.Pad.HasMarks){
+                Box(210,bar+45,178,32,"FFF0CB",13);
+                Text(g.Pin==2?"已挂到床头":g.Pin==1?"确认替换原画？":g.Pin==3?"保存失败 · 重试":"挂到床头",210,bar+44,178,34,14,"905333",true);
+            }
             return;
         }
         float line=(bar+paper.yMax)/2;

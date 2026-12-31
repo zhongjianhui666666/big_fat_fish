@@ -20,7 +20,7 @@ public sealed partial class PetLife
         games++;energy=Mathf.Max(0,energy-4);
         streak=result==0?0:result>0?Math.Max(streak,0)+1:Math.Min(streak,0)-1;
         if(result>0)wins++;
-        Note(result>0?"井字棋赢了":result<0?"井字棋输了":"井字棋打了个平手");
+        LogPlay(result>0?"井字棋赢了":result<0?"井字棋输了":"井字棋打了个平手");
         Feel(result>0?"得意":result<0?"生闷气":"好奇",70);
         Unlock();
     }
@@ -32,7 +32,7 @@ public sealed partial class PetLife
         energy=Mathf.Max(0,energy-4);
         if(result==GameOutcome.Win)wins++;
         string line=result==GameOutcome.Win?"赢了":result==GameOutcome.Loss?"输了":"打平了";
-        Note($"五子棋下了{summary.moves}手，{line}"+(summary.petBlocks>0?$"，成功防守{summary.petBlocks}次":""));
+        LogPlay($"五子棋下了{summary.moves}手，{line}"+(summary.petBlocks>0?$"，成功防守{summary.petBlocks}次":""));
         Feel(result==GameOutcome.Win?"得意":result==GameOutcome.Loss?"生闷气":"好奇",70);
     }
     public void Unlock()
@@ -49,7 +49,11 @@ public sealed partial class PetLife
 
     public void Note(string text)
     {
-        if(!text.StartsWith("五子棋"))RememberDay(text);
+        RememberDay(text);
+        LogPlay(text);
+    }
+    void LogPlay(string text)
+    {
         history.Insert(0,DateTimeOffset.FromUnixTimeSeconds(clock).ToLocalTime().ToString("MM/dd HH:mm")+"   "+text);
         if(history.Count>60)history.RemoveRange(60,history.Count-60);
     }
@@ -58,14 +62,16 @@ public sealed partial class PetLife
         mood=value;
         moodEnd=clock+seconds;
     }
-    public void Advance(long now)
+    public void Advance(long now,bool offline=false)
     {
         if(clock==0)clock=now;
         if(now<=clock)return;
         float hours=Math.Min(48,(now-clock)/3600f);
         clock=now;
         fullness=Mathf.Max(0,fullness-4*hours);
-        energy=Mathf.Clamp(energy+(activity=="Sleep"?24:-2)*hours,0,100);
+        // Eight hours away restores a full bar. Keep the faster in-bed recovery.
+        float hourlyEnergy=activity=="Sleep"?24f:offline?12.5f:-2f;
+        energy=Mathf.Clamp(energy+hourlyEnergy*hours,0,100);
         if(fullness<=0 && !caught && now-lastSnack>=43200)
         {
             lastSnack=now;
@@ -89,7 +95,7 @@ public sealed partial class PetLife
     {
         if(kind=="Sleep"){lastNap=clock;energy=Mathf.Min(100,energy+24);naps++;Note("抱着枕头睡了一觉");Feel("精神",90);}
         if(kind=="Read"){energy=Mathf.Max(0,energy-3);books++;Note("读了一篇海底故事");Feel("好奇",70);}
-        if(kind=="Game"){energy=Mathf.Max(0,energy-5);games++;if(won)wins++;Note(won?"电脑游戏赢啦":"电脑游戏输了");Feel(won?"得意":"生闷气",65);}
+        if(kind=="Game"){energy=Mathf.Max(0,energy-5);games++;if(won)wins++;LogPlay(won?"电脑游戏赢啦":"电脑游戏输了");Feel(won?"得意":"生闷气",65);}
     }
     public static PetLife Load(string path,long now)
     {
@@ -100,7 +106,7 @@ public sealed partial class PetLife
                 var p=JsonUtility.FromJson<PetLife>(File.ReadAllText(file));
                 if(p==null||p.version!=1||p.history==null||p.clock<1||p.clock>253402300799L||
                     !(p.fullness>=0&&p.fullness<=100&&p.energy>=0&&p.energy<=100))continue;
-                p.Advance(now);
+                p.Advance(now,offline:true);
                 return p;
             }catch(Exception e){Debug.LogWarning(e.Message);}
         }

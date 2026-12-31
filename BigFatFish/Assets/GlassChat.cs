@@ -472,8 +472,10 @@ public sealed partial class PetHud
             if(Hit(40,44,340,38)){float x=(pos.Value.x-ox)/unit;
                 gameTab=x>=210;longTab=x>=126&&!gameTab;page=0;confirmClear=false;return;}
             if(gameTab&&Hit(43,83,334,37)){
-                if(pos.Value.x<ox+210*unit)memory.GameOptions(!memory.Recording,memory.Rematch);
-                else memory.GameOptions(memory.Recording,!memory.Rematch);
+                float choice=(pos.Value.x-ox)/unit;
+                if(choice<154)memory.GameOptions(!memory.Recording,memory.Rematch);
+                else if(choice<266)memory.GameOptions(memory.Recording,!memory.Rematch);
+                else if(memory.Recording&&memory.Rematch)room.ToggleInvites();
                 confirmClear=false;return;
             }
             if(Hit(146,307,128,39)&&total>0){
@@ -488,7 +490,7 @@ public sealed partial class PetHud
                 if(k<total&&Hit(43,123+60*i,275,52)){
                     if(longTab){BeginMemoryEdit(k,false);return;}
                     detailPage=0;
-                    detail=gameTab?"五子棋 "+memory.Matches[k].Summary+"。仅本机保存。删除后旧对话仅本机可见，手账与战绩保留。":"我："+memory.recent[total-1-k].question+"    大肥鱼："+memory.recent[total-1-k].answer;
+                    detail=gameTab?memory.Matches[k].day+" · "+memory.Matches[k].Name+"。"+memory.Matches[k].Detail+" 仅本机保存。":"我："+memory.recent[total-1-k].question+"    大肥鱼："+memory.recent[total-1-k].answer;
                     return;
                 }
                 if(k<total&&Hit(319,123+60*i,58,52)){
@@ -509,15 +511,16 @@ public sealed partial class PetHud
         Box(gameTab?210:longTab?126:43,y+44,83,36,"DDEBFF",13);
         Text("对话 "+memory.recent.Count,43,y+44,83,36,12,Ink,!longTab&&!gameTab);
         Text("笔记 "+memory.notes.Count,126,y+44,83,36,12,Ink,longTab);
-        Text("棋局 "+memory.Matches.Count,210,y+44,83,36,12,Ink,gameTab);
+        Text("游戏 "+memory.Matches.Count,210,y+44,83,36,12,Ink,gameTab);
         Text("AI 记忆 ›",294,y+44,84,36,13,"416ACA",true);
         if(gameTab){
             void Option(float x,string title,bool on){
-                Box(x,y+85,161,32,on?"DDF3F0":"EFF1F6",11);
-                Text(title+(on?"  ·  开":"  ·  关"),x,y+85,161,32,12,on?"16777B":Muted,true);
+                Box(x,y+85,108,32,on?"DDF3F0":"EFF1F6",11);
+                Text(title+(on?"  ·  开":"  ·  关"),x,y+85,108,32,12,on?"16777B":Muted,true);
             }
-            Option(43,"记录五子棋",memory.Recording);
-            Option(216,"开场回忆",memory.Rematch);
+            Option(43,"记录游戏",memory.Recording);
+            Option(156,"开场回忆",memory.Rematch);
+            Option(269,"闲时邀请",memory.Recording&&memory.Rematch&&room.Life.inviteGames);
         }else{
             Text(memory.ArchiveWarning??memory.Warning??(longTab?(memory.Share?"按相关性发送 · 仅本机条目除外":"手动笔记仅本机 · AI 记忆单独管理"):"文字自动保存在本机 · 退出后可继续"),35,y+81,350,24,11,Muted);
             Text("修改或删除笔记后，旧对话只保留在本机",35,y+101,350,20,10,Muted);
@@ -534,7 +537,7 @@ public sealed partial class PetHud
             Text(excerpt,52,row,265,55,12,Ink,false,TextAnchor.MiddleLeft);
             Text("删除",320,row,56,55,12,"AF4662",true);
         }
-        if(gameTab)Text(memory.Warning??(memory.Recording?"仅本机 · 删除保留对话原文、战绩与手账":"已暂停记录和开场回忆，仍可查询旧局"),34,y+345,352,25,11,memory.Warning==null?Muted:"AF4662");
+        if(gameTab)Text(memory.Warning??(memory.Recording?memory.Rematch?"仅本机 · 最近 128 局 · 邀请每天最多一次":"开启开场回忆后，可选择闲时邀请":"已暂停记录和开场回忆，仍可查询旧局"),34,y+345,352,25,11,memory.Warning==null?Muted:"AF4662");
         Text("上一页",42,y+307,86,37,12,Muted);
         Text(confirmClear?"确认清空":$"清空此类  {page+1}/{max+1}",130,y+307,160,37,12,"AF4662",true);
         Text("下一页",292,y+307,86,37,12,Muted);

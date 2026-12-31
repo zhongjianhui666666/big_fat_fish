@@ -181,7 +181,7 @@ public partial class FishRoom
         if(Life.caught)Catch();
         Lighting();FitScreen();
     }
-    void OnDestroy(){ReleaseClip();if(DeskOpen)Time.timeScale=savedScale;}
+    void OnDestroy(){Room?.ReleaseDecor();ReleaseClip();if(DeskOpen)Time.timeScale=savedScale;}
     void DeskUpdate()
     {
         if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F2)){DeskExit();return;}

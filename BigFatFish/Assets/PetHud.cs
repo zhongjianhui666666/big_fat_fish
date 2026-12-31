@@ -10,7 +10,7 @@ public sealed partial class PetHud
     readonly Dictionary<string,Color> colors=new Dictionary<string,Color>();
     float unit,w,h,ox,oy;
     int page;
-    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice, Gomoku, Rhythm, Sketch }
+    public enum Panel { Closed, Feed, Chat, Games, Diary, Settings, Journal, Key, Board, Echo, Memory, Voice, Gomoku, Rhythm, Sketch, Stack, Decor }
     public Panel Current {get;private set;}
     public bool IsOpen=>Current!=Panel.Closed;
     Panel returnTo;
@@ -80,6 +80,8 @@ public sealed partial class PetHud
         =>GUI.DrawTexture(R(cx-size/2,cy-size/2,size,size),icons[id]);
     void Open(Panel panel)
     {
+        room.DropInvite();
+        if(Current==Panel.Decor&&panel!=Panel.Decor)room.RestoreDecor();
         if(OnBoard&&panel!=Current){
             if(Current==Panel.Gomoku){CancelGomokuInput();room.Five.Close();}
             if(Current==Panel.Sketch){sketch.Dispose();sketch=null;}
@@ -108,6 +110,7 @@ public sealed partial class PetHud
     public void Back()
     {
         if(drawerOpen){CloseTopics();return;}
+        if(Current==Panel.Stack&&tower.Running&&!tower.Paused){PauseStack();return;}
         if(Current==Panel.Rhythm&&MusicGame.Calibrating){MusicGame.Calibrating=false;return;}
         if(Current==Panel.Rhythm&&!MusicGame.LibraryOpen){MusicGame.ShowLibrary();return;}
         if(Current==Panel.Sketch&&sketch.Turn>0){SketchBack();return;}
@@ -122,6 +125,7 @@ public sealed partial class PetHud
         Measure();
         var pos=new Vector2(pixel.x,Screen.height-pixel.y);
         bool Hit(float x,float y,float width,float height)=>R(x,y,width,height).Contains(pos);
+        if(Current==Panel.Decor){DecorPanel(pos);return true;}
         for(int i=0;i<5;i++)
             if(Hit(17.5f+i*Step,Dock,Step,68))
             {
@@ -134,6 +138,7 @@ public sealed partial class PetHud
                 else Open(panel==Current?Panel.Closed:panel);
                 return true;
             }
+        if(Current==Panel.Stack){StackClick(pos);return true;}
         if(Current==Panel.Gomoku){if(pos.y<oy+Dock*unit)GomokuInput(pixel,TouchPhase.Began,-1);return true;}
         if(Current==Panel.Rhythm){MusicPress(pos,10000);return true;}
         if(Current==Panel.Board){BoardClick(pos);return true;}
@@ -142,6 +147,15 @@ public sealed partial class PetHud
         if(Current==Panel.Memory){MemoryPanel(pos);return true;}
         if(!IsOpen)
         {
+            if(room.Inviting&&Hit(94,Dock-96,232,46)){
+                var invitation=room.Invitation;
+                int index=(int)invitation.kind;
+                room.DropInvite();
+                if(index==2)room.StartStarGame();
+                else{Open(Panel.Games);LaunchGame(index,invitation);}
+                return true;
+            }
+            if(!room.PlayingTogether&&Hit(161,8,98,45)){BeginDecor();return true;}
             if(Hit(355,3,59,57)){room.ToggleNight();return true;}
             if(Hit(273,8,83,49)){room.RequestDance();return true;}
             return Hit(7,3,143,65)||Hit(10,Dock,400,68);
@@ -324,6 +338,7 @@ public sealed partial class PetHud
     {
         Measure();
         if(OnGlass){ChatPanel();return;}
+        if(Current==Panel.Decor){if(Event.current.type==EventType.Repaint)DecorPanel(null);return;}
         if(Current==Panel.Voice){if(Event.current.type==EventType.Repaint){VoicePanel();Navigation();}return;}
         if(Current==Panel.Memory){if(Event.current.type==EventType.Repaint){MemoryPanel(null);Navigation();}MemoryInput();return;}
         if(Event.current.type!=EventType.Repaint){InputField();return;}
@@ -331,6 +346,7 @@ public sealed partial class PetHud
         Card(12,9,132,52,16);
         Meter(14,"饱食",life.fullness,"E2752C");
         Meter(35,"精力",life.energy,Teal);
+        if(!IsOpen&&!room.PlayingTogether)DecorButton();
         Card(274,10,84,40,19);
         var mood=room.Activity=="Sleep"?"熟睡":room.Activity=="Read"?"专心":room.Activity=="Game"?"上头":room.Activity=="Eat"?"享受":life.Feeling;
         int face=mood=="犯困"||mood=="熟睡"?10:mood=="生闷气"||mood=="气鼓鼓"?9:
@@ -361,6 +377,10 @@ public sealed partial class PetHud
     void Message()
     {
         string msg=room.SaveError?"存档写入失败，请检查可用空间":Time.time<room.MessageEnd?room.Message:null;
+        if(room.Inviting){
+            Box(94,Dock-96,232,42,"4269C9",19);
+            Text("一起玩"+ChatMemory.GameName(room.InviteKind)+"  ›",94,Dock-96,232,42,15,"FFFFFF",true);
+        }
         if(room.Offering&&msg==null)msg="轻点饭碗，接过她的心意";
         if(room.Activity=="Sleep"&&msg==null)msg="Z z z …    轻点唤醒";
         if(room.PlayingTogether&&room.Stars<3)

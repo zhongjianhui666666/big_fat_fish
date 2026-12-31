@@ -1,14 +1,25 @@
 # Game · 小游戏
 
-**当前**　2026-12-24，codex/game 你画鱼猜绘图与提示改进基于 f627580。游戏页保留原有四张卡片，底部增加「你画鱼猜」横卡。
+**当前**　2026-12-31，codex/game 基于 6d7e2cb。v0.6.0 试用包新增一款合作游戏「布丁叠叠乐」，六张游戏卡共用原毛玻璃和底栏。
 
 - **已完成**　井字棋、单人和合作电脑活动、连败反馈与解锁。五子棋支持 15×15 自由规则、长连、三档本地 AI、交换先手、按住预览松手落子、悔棋、暂停、重开和终局高亮。
 - **已完成**　四轨节奏钢琴，共 6 首。已协调公共接入、手势、口型与专项测试。后续共享改动按[协作规则](../AI_DEVELOPMENT_RULES.md)分配。
+- **已完成**　已协调游戏回忆、小窝布置、自主生活、手账与普通测试包。
 - **在做**　无。
-- **未实现**　其他活动共用事件适配、模型自动旁白、其他游戏的结构化经历、进程退出后恢复棋局。
+- **未实现**　其他活动共用事件适配、模型自动旁白、进程退出后恢复棋局。
 - **依赖与协作**　核心、数据、演出、界面。保留 [Noughts](../../BigFatFish/Assets/Noughts.cs) 的 BeginRound、PlaceMark 以及 StartStarGame 和聊天 [play] 语义，参见[调用契约](../INTERFACES.md)。
-- **已知问题**　井字棋须联合 Done 判断 Result。五种游戏结算策略仍独立。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
-- **下一步建议**　主窗口与 AI 窗口确认事件消费和长期记忆边界，再将适配推广至其他活动。
+- **已知问题**　井字棋须联合 Done 判断 Result。各玩法独立判定，摘要统一保存。尚未实测 Android 触摸、后台恢复及低端机搜索耗时。
+- **下一步建议**　在红米 Note 12 Turbo 上验证保留旧档升级、切后台、触摸命中与帧率。
+
+## 2026-12-31 我们的小窝
+
+- [PuddingStack](../../BigFatFish/Assets/PuddingStack.cs) 用每个接触面上方所有布丁的平均重心计算稳定余量。大肥鱼搜索稳定位置，并按难度带一点误差。[StackView](../../BigFatFish/Assets/StackView.cs) 负责瞄准、下坠、回弹、倒塌、镜头和演出。玩家先手，合作叠满 12 或 18 层。点按或空格操作，失焦暂停。
+- [GameMemories](../../BigFatFish/Assets/GameMemories.cs) 统一六款游戏终局，查询支持本机日期、胜负、画猜、层数、曲目、成绩和连击。自动演奏、独自玩电脑、失败的联网绘图与未结算退出不写共同经历。同一谱面设置有历史成绩时，超过本机已保留最高分才会庆祝新纪录。游戏详细记录与纪念品分开存储。
+- 房间、日记、邀约和本机数据的具体操作见 [README](../../README.md)，协作边界见[接口](../INTERFACES.md)。没有引入额外模型调用。API 相关回归使用模拟响应。
+- Unity 2022.3.62f3c1 在 build 下独立工程执行 `KeepsakeCheck.Run` 退出 0。覆盖 30、60、120 帧共 72 组双难度叠塔，另有失稳、暂停、重复输入、v1 宠物与 v2 五子棋旧档、跨日、画作、去重、128 局上限、回忆筛选、撤回与对话隔离。一起跑过 MemoryChecks、GomokuCheck、RagCheck、SketchCheck 和 RoomCheck.CheckPet。日志 `build/keepsakes/checks4.log`。
+- `RoomCheck.Run` 与 `-petCheck -executeMethod GlassFaceCheck.Run` Play Mode 通过，见 room3.log 和 face.log。曾复现开场问候的口型抢占摸头的微笑权重，Checking 下取消新档问候后原断言通过。正常玩家仍保留问候。
+- Windows `Prototype.Windows` 通过。以 `-batchmode -petCheck` 分别加 `-homeCheck`、`-gameCheck`、`-chatCheck`、`-rhythmCheck`，失败数均为 0。日志在 `build/keepsakes-win/` 的 desk4、game5、chat5、piano5。并发测试须分目录，避免同时写 Home.png。编辑器 Game 视图验看过 720×828 和 564×1089 布局，竖屏图在 long*.png。
+- `Prototype.Build` 构建普通 APK 成功，日志 `build/keepsakes/android2.log`。版本 0.6.0，versionCode 6，ARM64，Android 26 至目标 35。apksigner 验证 v2 通过，与本机 0.5.0-6d7e2cb 普通包签名证书一致。没有连机实测覆盖安装或性能，无合并、推送或外发。
 
 ## 你画鱼猜
 
@@ -46,6 +57,24 @@
 
 - 四首重新编配左右手，沿用本地 FishSpeech 跟唱，保留跨越原哼唱音域边界的连续音阶。《演艺人》《土耳其进行曲》保持原谱、键位及哼唱音域。未修改判定、公共入口和记忆。
 - 在独立副本 build/rag 运行 RagCheck.Run，六曲共 108 组自动演奏通过。新增推荐速度曲长、练习边界、旋律尾部与长空窗检查。六曲混音无非有限值或超幅，四首含准备和尾音分别为 175.18、135.57、105.22、143.75 秒。见 build/full-mix.log。Windows 构建通过，-rhythmCheck 满分 100 万，-gameCheck 与音游专项均失败 0 项。见 build/full-build.log、full-rhythm.log 和 full-game.log。尚未实测 Android 和真人演奏手感。
+
+## 双指谱面与毛玻璃表情
+
+- 基于 b687221。RagScore.Chart 在六曲共用出口合并三押、四押中连续的轨道，连续三轨及四轨变成一个金色宽音，隔开的三押变为宽音加单音。原本的普通双押保留。任一覆盖轨道都能击中，按下轨道负责长按释放和反馈。每个宽音只计一次分数与连击，角色沿用覆盖轨道对应的演出，满宽保留跳跃。
+- 若长按占用与后续双押、长按或同区落点冲突，按十六分音符网格提前收尾。长度不足三格改点按。全平台共用谱面，判定窗口和音乐未变。
+- 仅在毛玻璃状态下将常驻心情与普通待机口型分开，由 FacePerformance 按 13 种心情选择嘴型、眼神和脸红。保留说话、拖拽、思考与演出优先级。改前气鼓鼓和生闷气嘟嘴与微笑合计约 186%，饥饿、犯困也有双重嘴型。通过真实头像相机输出对照图，目录 build/highrefresh/build/before 和 faces。
+- RagCheck.Run 通过六曲 × 两种长度 × 三档难度 × 22 档速度的双指占用检查。108 组完整回放含 270 个宽音（27 个长按），验证左右边界判定、自动演奏、分数和跳跃。日志 build/highrefresh/two-RagCheck.Run.log。
+
+- GlassFaceCheck.Run -petCheck（不加 -quit）13 种常驻心情及 Huffy 戳脸反应零失败，已检查头像截图。Prototype.Build 成功，ARM64 测试 APK 通过 v2 签名验证。日志 build/highrefresh/two-GlassFaceCheck.Run.log、two-Prototype.Build.log。尚未实测安卓触屏与真机画面。
+
+## 全局高刷与安卓音游输入
+
+- 基于 7853f6c。FishRoom 启动及回前台时更新目标帧率。安卓通过 FishDisplay 申请当前分辨率可用的最高刷新率，系统仍可限帧。移动端抗锯齿从 4× 降至 2×，ChatFrost 只复用低分辨率模糊层约 33 ms，场景与 UI 每帧绘制。
+- 手动演奏期间 RagTouch 在安卓窗口回调中记录按下、松开和取消，原事件继续交给 Unity。只在内存中保存触点及时间，暂停、离开或结束时解除监听。原生接口不可用时回退 Unity 输入。按 MotionEvent 时间与读取时的 uptime 差值映射到音乐时钟，按发生顺序处理后再结算当前帧。旧帧已结算的音符不回滚。
+- RagInput 按手指分别绑定轨道，重叠按下独立判定，最后一根手指抬起才松开长按。触区跟随轨道透视，保留起按轨道。谱面、原校准和判定窗口不变。音游准备页 → 校准 → 触摸诊断，可查看平滑 FPS、累计按下、取消、上次按下到读取的等待时间及每轨在按数量。暂停后清零，等待值不包含屏幕和音频延迟。
+- 独立构建目录 build/highrefresh。RagCheck.Run 通过 108 组回放及新增同帧多次按下、四押、交叠长按、取消和重置测试。Java 模拟回调转发、时间换算、坐标、释放监听及同分辨率选频通过。尚未实测安卓设备的实际刷新率、发热、长时间演奏及系统手势干扰。
+
+- Prototype.Build 成功。ARM64 安卓测试包通过 v2 签名验证，DEX 中包含 FishDisplay、RagTouch。RoomCheck.Run -recordRoom 数据及棋盘检查通过，在第 150 行表情断言停止，后续未覆盖。旧基线 7853f6c 首次通过，隔离副本仅添加诊断日志后新旧均复现，0.458 秒时 happyEyes 均为 99.61，smirk 分别为 41.34、61.44，均未达到 65。详见 build/highrefresh-baseline/diagnose.log 和 build/highrefresh-room/diagnose.log。未改演出逻辑或断言。
 
 ## 六曲谱面与判定
 

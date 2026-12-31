@@ -46,6 +46,8 @@ internal static class MemoryChecks
         Check(Apply(m.Pending(m.Current.id,false),Change("颜色","松雾白"))&&m.Profile=="颜色：松雾白"&&
             m.DeleteTopic("main")&&m.Profile=="颜色：松雾白","correction survives deleting old source");
         var life=new PetLife{clock=PetLife.Now};
+        // Legacy saves may contain a game in the daily event list. New sessions use MatchRecord.
+        life.RememberDay("井字棋输了");
         life.Round(-1);
         var leaf=m.Pages(life)[0];
         const string plan="{\"quote\":\"松雾白\",\"events\":[2],\"mood\":\"我听到了贝壳的声音\"}";

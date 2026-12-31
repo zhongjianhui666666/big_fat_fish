@@ -205,7 +205,7 @@ public sealed class SketchPad
             liftFrom=Tip;seconds=0;
         }
     }
-    int stroke,segment;
+    int stroke,segment=1;
     float fraction;
     public Vector2 Tip {get;private set;}
     public bool Drawing(SketchWord word)=>Drawing(word.Art);

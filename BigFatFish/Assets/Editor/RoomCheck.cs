@@ -61,6 +61,21 @@ public static class RoomCheck
         string file=Path.Combine(Application.temporaryCachePath,"pet-"+Guid.NewGuid()+".json");
         try
         {
+            var away=new PetLife{clock=now,energy=0,fullness=100};
+            Check(away.Save(file),"Save before going offline");
+            away=PetLife.Load(file,now+7200);
+            Check(away.energy==25&&away.fullness==92,"Two hours offline restores energy but costs fullness");
+            away.Advance(now+7200,offline:true);
+            away.Advance(now,offline:true);
+            Check(away.energy==25&&away.fullness==92,"No duplicate rest or clock rollback");
+            away.Advance(now+10800);
+            Check(away.energy==23&&away.fullness==88,"Foreground drain resumes");
+            away.Advance(now+10800+8*3600,offline:true);
+            Check(away.energy==100&&away.fullness==56,"Overnight recovery capped");
+            var nap=new PetLife{clock=now,energy=5,activity="Sleep"};
+            nap.Advance(now+3600,offline:true);
+            Check(nap.energy==29,"Bed rest retains its own rate");
+            File.Delete(file);
             var life=PetLife.Load(file,now);
             life.Advance(now+3600);
             Check(life.fullness==54&&life.energy==72,"Hunger per hour");
@@ -147,6 +162,7 @@ public static class RoomCheck
                     var screen=new Vector2(point.x*Screen.width,point.y*Screen.height);
                     room.Pointer(screen,true);room.Release(screen+Vector2.right*Screen.width*.095f);break;
                 case 1 when t>.45f:
+                    Debug.Log($"Pat frame {room.Performance}, eyes={Weight("happyEyes"):F1}, smile={Weight("smirk"):F1}");
                     Check(Weight("happyEyes")>80&&Weight("smirk")>65,"Independent smile and happy eyes");
                     Capture("Happy");
                     Tap(0,.26f);step=19;break;

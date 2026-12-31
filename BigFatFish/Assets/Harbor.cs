@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // World units are metres. The furniture also supplies the interaction bounds.
-public sealed class Harbor
+public sealed partial class Harbor
 {
     public Transform cabin,screen,book,cake,pudding,band,fish,moon,sun,light,rug,prize;
     public static readonly Vector3 Home=new Vector3(0,0,-.62f);
@@ -30,6 +30,7 @@ public sealed class Harbor
         Study();
         Accessories();
         Snacks(parent);
+        BuildDecor();
 
     }
 
@@ -37,7 +38,7 @@ public sealed class Harbor
     {
         B("~FDE9D7",0,1.55f,1.72f,8,4,.04f,0);
         m.Group(cabin,"Plaster");
-        m.Print(cabin,"Seashell wallpaper","Wallpaper",1,1,(u,v)=>new Vector3(3.3f*(u-.5f),3.3f*(1-v),1.695f));
+        wallpaper=m.Print(cabin,"Seashell wallpaper","Wallpaper",1,1,(u,v)=>new Vector3(3.3f*(u-.5f),3.3f*(1-v),1.695f));
         for(int i=-17;i<=17;i++)
         {
             float x=i*.19f;
@@ -115,7 +116,7 @@ public sealed class Harbor
             m.Pendant(i==1?"DB7183":"C48855",xx,bot-.007f,1.531f,.061f,9);
             m.Pendant(i==1?coral:gold,xx,bot,1.523f,.061f,9);
         }
-        m.Group(cabin,"Porthole and mobile");
+        mobile=m.Group(cabin,"Porthole and mobile");
     }
     void Whale(float x,float y,float z,float s)
     {
@@ -144,7 +145,7 @@ public sealed class Harbor
         B("CB825D",-1.192f,.399f,.51f,.107f,.598f,.106f,.034f);
         S("FFCA83",-1.192f,.71f,.51f,.132f,.107f,.132f);
         m.Group(cabin,"Bed · maple frame");
-        m.Print(cabin,"Quilt · folded hem","Duvet",56,72,(u,v)=>{
+        quilt=m.Print(cabin,"Quilt · folded hem","Duvet",56,72,(u,v)=>{
             // The top rolls over the edge of the mattress and hangs in loose folds.
             float t=Mathf.Clamp01((v-.71f)*10)*Mathf.PI*.5f;
             float side=Mathf.Max(v-.81f,0);
@@ -216,6 +217,7 @@ public sealed class Harbor
             B("FFC98D",x,.942f,1.526f,.04f,.155f,.038f,.009f,0,-51);
         }
         B("FFF2D9",.869f,1.04f,1.481f,.789f,.061f,.226f,.016f);
+        m.Group(cabin,"Study · keyboard and shelf");
         for(int i=0;i<5;i++){
             float h=.164f+(i%3)*.044f;
             float x=.581f+i*.073f;
@@ -226,6 +228,7 @@ public sealed class Harbor
             if(i%2==0)m.Pendant("FFF1B9",x,1.074f+h*.52f,1.395f,.023f);
             else B("FFF9EB",x,1.077f+h*.5f,1.397f,.033f,.047f,.005f);
         }
+        booksOnShelf=m.Group(cabin,"Five little books");
         S("FFAFA3",1.046f,1.138f,1.46f,.159f,.157f,.149f);
         S("FFE6BA",1.046f,1.186f,1.46f,.174f,.047f,.157f);
         S("FA798E",1.046f,1.147f,1.384f,.045f,.044f,.018f);
@@ -241,7 +244,7 @@ public sealed class Harbor
         B("FFF2A7",.346f,.577f,1.202f,.066f,.077f,.009f,.004f,-9);
         B("FF989B",.341f,.613f,1.193f,.03f,.018f,.008f,.002f,-9);
         for(int i=0;i<2;i++)B("~D99779",.347f,.569f+.013f*i,1.192f,.041f,.004f,.002f,0,-9);
-        m.Group(cabin,"Study · coral keyboard");
+        m.Group(cabin,"Study · pot and stationery");
         S("!FFF2AE",1.04f,.711f,1.122f,.212f,.151f,.207f);
         light=m.Group(cabin,"Reading lamp");
         screen=m.Print(cabin,"Reef display","Display",1,1,(u,v)=>new Vector3(.347f+u*.536f,.874f-v*.284f,1.201f),true);

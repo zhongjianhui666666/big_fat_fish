@@ -1,4 +1,4 @@
-# v0.5 调用契约
+# v0.6 调用契约
 
 以下为源码定位简写。未写类型的成员属于 FishRoom。`内部` 指 internal 或 private，不能据此推断为跨程序集 API。partial 共用私有状态。文件位置见[模块表](MODULES.md)。
 
@@ -39,6 +39,19 @@
 
 - ChatMemory.Export(notebook) 分别导出笔记或聊天。Preview(json) 校验并去重，Merge(backup,allowContext) 合并。备份不包含棋局。Digest 按问题匹配更早的用户轮次，再取对应问答节选。
 - FishRoom.Save() 返回本次保存结果，检查模式仅在内存模拟成功。GomokuMatch.Tick 在 FinishGomoku 和保存成功后调用 ChatMemory.Record。TakeOpening 控制开场回忆，ForgetGame 删除记忆，不回写玩法数据。
+
+## 精力结算
+
+`PetLife.Advance(long now, bool offline=false)` 默认按前台状态推进。读取已有存档、暂停后回到前台时传入 offline。进入暂停前先按在线状态保存，暂停期间的再次保存按离线结算。同一时间戳只推进一次。
+
+## 六款游戏与房间经历
+
+- `PlayKind` 数值同时用作存档类型、卡片顺序和纪念品位序。0 至 5 依次为五子、井字、星星、钢琴、画猜、叠塔。只在末尾扩展。旧版 v2 未写 kind 的结果按五子棋加载。
+- 终局构造 `ChatMemory.MatchRecord`。五子棋保留 `PetEvent<GomokuSnapshot>` 消费入口，其他游戏由 `FishRoom.RecordPlay` 提交。各玩法负责完成状态，记忆层按 id 去重和校验。先落宠物状态，保存成功后才写本机记忆。两份文件分别保存，单份失败不会回滚另一份。无逐帧记忆调用。
+- `ChatMemory.TakeOpening(now,kind)` 默认查五子棋，传 null 查询最新一局。只使用近 30 天的未用新终局，24 小时全局冷却。关记录或回忆时停用。闲时邀请还需 `Life.inviteGames`。查询通过 `IsGameQuery`、`GameAnswer` 和 local 对话完成。删除终局不变更聊天 epoch。
+- `Pages(life)` 按日期合并聊天、日常、终局与当前画作。结构化游戏结果和画作只用于本机展示，不传入 `Leaf.Material`。每类游戏展示当天最近一局，计数含全部可用局。书签存日期。存档兼容做法详见 [Data](Modules/Data_STATUS.md)。
+- `PuddingStack` 接收 `Start(hard)`、`Tick(dt)`、`Drop()` 和 `Pause(value)`。规则不依赖 Unity。展示层 `StackView` 在 Result 时提交。退出未结算局没有奖励，失焦暂停。
+- `PinArt` 仅由用户选择当前轮画作后调用。`Harbor.Decorate` 只预览，`SaveRoom` 保存并在失败时恢复存档字段。离开编辑页统一恢复至已保存布置。
 
 ## 多对话与 AI 记忆
 
