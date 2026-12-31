@@ -1,6 +1,6 @@
-# BigFatFish · v0.6.0 我们的小窝
+# BigFatFish · v0.6.4 我们的小窝
 
-**[下载 Android 与 Windows 版 · 查看 0.6 更新日志](https://github.com/zhongjianhui666666/big_fat_fish/releases/tag/v0.6.0)**
+**[下载最新版（Android / Windows）· 查看更新日志](https://github.com/zhongjianhui666666/big_fat_fish/releases/latest)**
 
 安卓用户选择 APK，Windows 用户下载 Windows ZIP 并完整解压。普通版不含共享密钥，六款小游戏均可离线游玩。
 
